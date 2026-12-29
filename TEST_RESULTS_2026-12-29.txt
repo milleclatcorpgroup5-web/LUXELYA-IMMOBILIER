@@ -1,0 +1,26 @@
+LUXÉLYA IMMOBILIER V3.1 — Résultats automatisés locaux
+Date: 2026-12-29
+
+npm test
+  34 tests PASS
+  0 tests FAIL
+  0 skipped
+
+npm --prefix functions run lint
+  PASS: node --check index.js
+  PASS: node --check domain.js
+  PASS: node --check bootstrap-superadmin.js
+
+Additional checks
+  PASS: firebase-config.js syntax
+  PASS: inline JavaScript in index.html syntax
+  PASS: HTMLParser
+  PASS: JSON parse for package.json, functions/package.json,
+        firebase.json, firestore.indexes.json
+
+Not run
+  12 Firestore Emulator tests + 7 Storage Emulator tests
+  Reason: `firebase` CLI not installed; npm registry DNS lookup failed
+  (`Could not resolve host: registry.npmjs.org`).
+
+No Firebase project was created, selected, deployed to, or modified.
