@@ -1,0 +1,167 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function role() { return signedIn() ? request.auth.token.role : ''; }
+    function hasMfa() { return signedIn() && request.auth.token.get('firebase', {}).get('sign_in_second_factor', '') != ''; }
+    function isClient() { return verified() && role() == 'client'; }
+    function isAgent() { return verified() && hasMfa() && role() == 'agent'; }
+    function isAdmin() { return verified() && hasMfa() && role() == 'admin'; }
+    function isDirector() { return verified() && hasMfa() && role() == 'director'; }
+    function isSuperAdmin() { return isDirector() && request.auth.token.superAdmin == true; }
+    function isManagement() { return isAdmin() || isDirector(); }
+    function validString(value, maxLength) {
+      return value is string && value.size() > 0 && value.size() <= maxLength;
+    }
+    function ownsUser(userId) { return signedIn() && request.auth.uid == userId; }
+    function allowedProfileFields() {
+      return request.resource.data.keys().hasOnly([
+        'name', 'phone', 'email', 'role', 'favorites', 'publicProfile',
+        'specialty', 'languages', 'createdAt', 'updatedAt'
+      ]);
+    }
+    function profileSafeUpdate() {
+      return request.resource.data.keys().hasAll(['name', 'email', 'role'])
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'phone', 'favorites', 'updatedAt'])
+        && validString(request.resource.data.name, 120)
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.role == resource.data.role
+        && (!('phone' in request.resource.data)
+          || (request.resource.data.phone is string && request.resource.data.phone.size() <= 40))
+        && (!('favorites' in request.resource.data)
+          || (request.resource.data.favorites is list && request.resource.data.favorites.size() <= 100));
+    }
+    function propertyFieldsValid() {
+      return request.resource.data.keys().hasOnly([
+        'id', 'title', 'type', 'mode', 'country', 'city', 'price', 'currency',
+        'area', 'beds', 'baths', 'image', 'description', 'agentId', 'agentName',
+        'status', 'createdAt', 'updatedAt'
+      ])
+      && validString(request.resource.data.title, 140)
+      && validString(request.resource.data.type, 40)
+      && request.resource.data.mode in ['Vente', 'Location']
+      && validString(request.resource.data.country, 80)
+      && validString(request.resource.data.city, 100)
+      && request.resource.data.price is number
+      && request.resource.data.price >= 0
+      && request.resource.data.price <= 100000000000
+      && request.resource.data.currency in ['USD', 'HTG', 'EUR', 'CAD', 'DOP', 'XCD', 'JMD', 'TTD', 'BSD', 'BBD']
+      && request.resource.data.area is number
+      && request.resource.data.area >= 0
+      && request.resource.data.area <= 1000000
+      && request.resource.data.beds is number
+      && request.resource.data.beds >= 0
+      && request.resource.data.beds <= 100
+      && request.resource.data.baths is number
+      && request.resource.data.baths >= 0
+      && request.resource.data.baths <= 100
+      && validString(request.resource.data.description, 6000)
+      && validString(request.resource.data.agentId, 128)
+      && validString(request.resource.data.agentName, 120)
+      && request.resource.data.status in ['draft', 'pending', 'published', 'rejected'];
+    }
+    function leadFieldsValid() {
+      return request.resource.data.keys().hasOnly([
+        'clientId', 'clientName', 'email', 'phone', 'propertyId',
+        'propertyTitle', 'agentId', 'message', 'status', 'createdAt'
+      ])
+      && request.resource.data.clientId == request.auth.uid
+      && validString(request.resource.data.clientName, 120)
+      && validString(request.resource.data.email, 254)
+      && validString(request.resource.data.phone, 40)
+      && (request.resource.data.propertyId == null || request.resource.data.propertyId is string)
+      && validString(request.resource.data.propertyTitle, 180)
+      && (request.resource.data.agentId == null || request.resource.data.agentId is string)
+      && validString(request.resource.data.message, 3000)
+      && request.resource.data.status == 'new';
+    }
+    function appointmentFieldsValid() {
+      return request.resource.data.keys().hasOnly([
+        'clientId', 'clientName', 'agentId', 'propertyId', 'propertyTitle',
+        'date', 'note', 'status', 'createdAt'
+      ])
+      && request.resource.data.clientId == request.auth.uid
+      && validString(request.resource.data.clientName, 120)
+      && (request.resource.data.agentId == null || request.resource.data.agentId is string)
+      && (request.resource.data.propertyId == null || request.resource.data.propertyId is string)
+      && validString(request.resource.data.propertyTitle, 180)
+      && validString(request.resource.data.date, 40)
+      && validString(request.resource.data.note, 1500)
+      && request.resource.data.status == 'new';
+    }
+
+    // Full user records: each user sees only their own private account record.
+    // Role and privilege fields can only be changed by trusted Cloud Functions (Admin SDK).
+    match /users/{userId} {
+      allow read: if ownsUser(userId);
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == 'client'
+        && request.resource.data.email == request.auth.token.email
+        && allowedProfileFields()
+        && validString(request.resource.data.name, 120);
+      allow update: if ownsUser(userId)
+        && profileSafeUpdate()
+        && request.resource.data.role == resource.data.role;
+      allow delete: if false;
+    }
+
+    // Management-only, minimized directory. It contains no credentials or private documents.
+    match /userDirectory/{userId} {
+      allow read: if isManagement();
+      allow create, update, delete: if false;
+    }
+
+    // Public, limited agent profile. Only trusted Cloud Functions can publish or change it.
+    match /agentPublicProfiles/{agentId} {
+      allow read: if resource.data.publicProfile == true;
+      allow create, update, delete: if false;
+    }
+
+    match /properties/{propertyId} {
+      allow read: if resource.data.status == 'published'
+        || (isAgent() && resource.data.agentId == request.auth.uid)
+        || isManagement();
+      // All property writes are validated and audited in trusted Cloud Functions.
+      allow create, update, delete: if false;
+    }
+
+    match /leads/{leadId} {
+      allow read: if isAdmin()
+        || (verified() && resource.data.clientId == request.auth.uid)
+        || (isAgent() && resource.data.agentId == request.auth.uid);
+      // All creation, assignment, status changes and deletion happen through audited Functions.
+      allow create, update, delete: if false;
+    }
+
+    match /appointments/{appointmentId} {
+      allow read: if isAdmin()
+        || (verified() && resource.data.clientId == request.auth.uid)
+        || (isAgent() && resource.data.agentId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // Aggregate, non-identifying management metrics. Direction cannot read individual leads.
+    match /executiveMetrics/{metricId} {
+      allow read: if isManagement();
+      allow write: if false;
+    }
+
+    // Audit events are immutable and visible only to the super-administrator.
+    match /auditLogs/{logId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    // Server-only rate limits and sensitive document stores.
+    match /rateLimits/{document=**} { allow read, write: if false; }
+    match /privateDocuments/{document=**} { allow read, write: if false; }
+
+    // Default deny: every new collection must get an explicit rule above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

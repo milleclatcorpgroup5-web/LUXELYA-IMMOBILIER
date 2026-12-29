@@ -1,0 +1,31 @@
+# Local Firebase project selection / generated state
+.firebaserc
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+*.log
+
+# Dependencies and build output
+node_modules/
+functions/node_modules/
+.firebase/
+lib/
+dist/
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+service-account*.json
+*-service-account*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
