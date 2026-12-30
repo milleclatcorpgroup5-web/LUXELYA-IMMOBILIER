@@ -113,17 +113,17 @@ test('all business modules have mobile responsive breakpoints', () => {
 });
 
 test('professional workspaces have separate direct routes and role guards', () => {
-  assert.match(html, /agent:'\\/agent'/);
-  assert.match(html, /admin:'\\/admin'/);
-  assert.match(html, /director:'\\/direction'/);
-  assert.match(html, /function workspaceHTML\\(expectedRole\\)/);
-  assert.match(html, /currentUser\\.role!==expectedRole/);
-  assert.match(html, /window\\.addEventListener\\('popstate'/);
+  assert.match(html, /agent:'\/agent'/);
+  assert.match(html, /admin:'\/admin'/);
+  assert.match(html, /director:'\/direction'/);
+  assert.match(html, /function workspaceHTML\(expectedRole\)/);
+  assert.match(html, /currentUser\.role!==expectedRole/);
+  assert.match(html, /window\.addEventListener\('popstate'/);
 });
 
 test('professional login uses the authenticated role and demo access stays client-only', () => {
-  assert.match(html, /navigate\\(currentUser\\.role==='client'\\?'dashboard':currentUser\\.role\\)/);
-  assert.match(html, /if\\(role!=='client'\\)/);
+  assert.match(html, /navigate\(currentUser\.role==='client'\?'dashboard':currentUser\.role\)/);
+  assert.match(html, /if\(role!=='client'\)/);
 });
 
 test('Cloudflare Pages rewrites direct app routes to the SPA entry point', () => {
