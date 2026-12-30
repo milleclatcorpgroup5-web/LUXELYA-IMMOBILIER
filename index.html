@@ -319,6 +319,6 @@ document.getElementById('firebaseForm').addEventListener('submit',async e=>{e.pr
 function disconnectFirebase(){localStorage.removeItem('luxelya_firebase_config');localStorage.removeItem('milleclat_firebase_config');if(fb.auth&&fb.auth.currentUser)fb.auth.signOut();fb={app:null,auth:null,db:null,storage:null,functions:null,appCheck:null,enabled:false};currentUser=null;data=loadLocalData();setModebar();closeSettings();navigate('home');toast('Mode local activé.')}
 document.querySelector('[data-action="disconnectFirebase"]').addEventListener('click',disconnectFirebase);
 const savedConfig=window.LUXELYA_FIREBASE_CONFIG?JSON.stringify(window.LUXELYA_FIREBASE_CONFIG):readMigratedStorage('luxelya_firebase_config','milleclat_firebase_config');if(savedConfig){try{initializeFirebase(JSON.parse(savedConfig))}catch(e){console.warn('Firebase non initialisé',e);}}
-setModebar();render();
+setModebar();syncRouteFromLocation();render();
 </script>
 </body></html>
