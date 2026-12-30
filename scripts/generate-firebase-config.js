@@ -26,6 +26,7 @@ const config = {
   storageBucket: process.env.FIREBASE_STORAGE_BUCKET.trim(),
   messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID.trim(),
   appId: process.env.FIREBASE_APP_ID.trim(),
+  ...(process.env.FIREBASE_MEASUREMENT_ID ? { measurementId: process.env.FIREBASE_MEASUREMENT_ID.trim() } : {}),
   appCheckSiteKey: process.env.FIREBASE_APP_CHECK_SITE_KEY.trim()
 };
 
