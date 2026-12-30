@@ -1,0 +1,45 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const required = [
+  'FIREBASE_API_KEY',
+  'FIREBASE_AUTH_DOMAIN',
+  'FIREBASE_PROJECT_ID',
+  'FIREBASE_STORAGE_BUCKET',
+  'FIREBASE_MESSAGING_SENDER_ID',
+  'FIREBASE_APP_ID',
+  'FIREBASE_APP_CHECK_SITE_KEY'
+];
+
+const missing = required.filter((name) => !String(process.env[name] || '').trim());
+if (missing.length) {
+  console.error('[LUXELYA] Firebase Pages build stopped. Missing environment variables: ' + missing.join(', '));
+  process.exit(1);
+}
+
+const config = {
+  apiKey: process.env.FIREBASE_API_KEY.trim(),
+  authDomain: process.env.FIREBASE_AUTH_DOMAIN.trim(),
+  projectId: process.env.FIREBASE_PROJECT_ID.trim(),
+  storageBucket: process.env.FIREBASE_STORAGE_BUCKET.trim(),
+  messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID.trim(),
+  appId: process.env.FIREBASE_APP_ID.trim(),
+  ...(process.env.FIREBASE_MEASUREMENT_ID ? { measurementId: process.env.FIREBASE_MEASUREMENT_ID.trim() } : {}),
+  appCheckSiteKey: process.env.FIREBASE_APP_CHECK_SITE_KEY.trim()
+};
+
+if (config.projectId !== 'luxelya-immobilier') {
+  console.error('[LUXELYA] Refusing to build with an unexpected Firebase project ID.');
+  process.exit(1);
+}
+
+const output = [
+  '// Generated during the Cloudflare Pages build. Do not add secrets here.',
+  'window.LUXELYA_FIREBASE_CONFIG = ' + JSON.stringify(config) + ';',
+  ''
+].join('\n');
+
+fs.writeFileSync(path.join(__dirname, '..', 'firebase-config.js'), output, 'utf8');
+console.log('[LUXELYA] Firebase browser configuration generated for project ' + config.projectId + '.');
