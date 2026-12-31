@@ -31,9 +31,47 @@ test('property validation rejects non-HTTPS and unapproved image hosts', () => {
   assert.equal(__test.validateProperty({...base,image:'https://images.unsplash.com/photo'}).title,'Villa');
 });
 
+test('Client, Agent, Admin and Direction role matrix is enforced', () => {
+  const mfa = { firebase:{sign_in_second_factor:'totp'} };
+  assert.doesNotThrow(() => __test.requireRole({role:'client'}, ['client']));
+  assert.throws(() => __test.requireRole({role:'client'}, ['agent'], true));
+  assert.doesNotThrow(() => __test.requireRole({role:'agent',...mfa}, ['agent','admin'], true));
+  assert.doesNotThrow(() => __test.assertAdmin({role:'admin',...mfa}));
+  assert.doesNotThrow(() => __test.canReadMetrics({role:'director',...mfa}) ? undefined : (()=>{throw new Error('blocked')})());
+  assert.equal(__test.canReadMetrics({role:'director'}), false);
+  assert.equal(__test.canReadMetrics({role:'client',...mfa}), false);
+});
+
+test('standard Admin cannot grant Director/Admin; superAdmin can grant configured roles', () => {
+  assert.equal(__test.canGrantStaffRole(false,'agent'), true);
+  assert.equal(__test.canGrantStaffRole(false,'admin'), false);
+  assert.equal(__test.canGrantStaffRole(false,'director'), false);
+  assert.equal(__test.canGrantStaffRole(true,'director'), true);
+  assert.equal(__test.canGrantStaffRole(true,'unknown'), false);
+});
+
+test('Agent can only mutate owned draft/pending/rejected properties and assigned records', () => {
+  assert.equal(__test.agentCanEditProperty('a1',{agentId:'a1',status:'pending'}),true);
+  assert.equal(__test.agentCanEditProperty('a1',{agentId:'a2',status:'pending'}),false);
+  assert.equal(__test.agentCanEditProperty('a1',{agentId:'a1',status:'published'}),false);
+  assert.equal(__test.recordAssignedToAgent('a1',{agentId:'a1'}),true);
+  assert.equal(__test.recordAssignedToAgent('a1',{agentId:'a2'}),false);
+});
+
 test('Firestore REST field encoding round-trips supported primitive values', () => {
   const source = {name:'Test',count:12,active:true,nullable:null,ratio:1.5,tags:['a','b']};
   assert.deepEqual(__test.fromFields(__test.toFields(source)), source);
+});
+
+test('daily request limits use Firestore update-time preconditions and bounded conflict retries', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../worker/src/index.js', import.meta.url), 'utf8');
+  const start = source.indexOf('async function dailyLimit(');
+  const end = source.indexOf('\nasync function authUser', start);
+  const body = source.slice(start, end);
+  assert.match(body, /for \(let attempt=0; attempt<5; attempt\+\+\)/);
+  assert.match(body, /updateTime:doc\.updateTime/);
+  assert.match(body, /currentDocument/);
 });
 
 test('browser-facing Worker route list does not include Firestore direct-write helpers', () => {
