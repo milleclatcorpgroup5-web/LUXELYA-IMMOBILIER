@@ -29,6 +29,11 @@ const config = {
   ...(process.env.FIREBASE_MEASUREMENT_ID ? { measurementId: process.env.FIREBASE_MEASUREMENT_ID.trim() } : {}),
   appCheckSiteKey: process.env.FIREBASE_APP_CHECK_SITE_KEY.trim()
 };
+const apiBaseUrl = String(process.env.LUXELYA_API_BASE_URL || '/api').trim();
+if (!apiBaseUrl || /^(javascript:|data:)/i.test(apiBaseUrl)) {
+  console.error('[LUXELYA] Refusing an invalid Worker API base URL.');
+  process.exit(1);
+}
 
 if (config.projectId !== 'luxelya-immobilier') {
   console.error('[LUXELYA] Refusing to build with an unexpected Firebase project ID.');
@@ -38,6 +43,7 @@ if (config.projectId !== 'luxelya-immobilier') {
 const output = [
   '// Generated during the Cloudflare Pages build. Do not add secrets here.',
   'window.LUXELYA_FIREBASE_CONFIG = ' + JSON.stringify(config) + ';',
+  'window.LUXELYA_API_BASE_URL = ' + JSON.stringify(apiBaseUrl) + ';',
   ''
 ].join('\n');
 
