@@ -156,10 +156,8 @@ async function writeDoc(env, collection, id, value, mode = 'update', expectedUpd
   const name = fsBase()+'/'+collection+'/'+encodeURIComponent(id);
   const write = { update:{ name, fields:toFields(value) } };
   if (mode === 'create') write.currentDocument = { exists:false };
-  if (mode === 'update') {
-    write.currentDocument = expectedUpdateTime ? { updateTime:expectedUpdateTime } : { exists:true };
-    write.updateMask = { fieldPaths:Object.keys(value) };
-  }
+  if (mode === 'update') write.currentDocument = expectedUpdateTime ? { updateTime:expectedUpdateTime } : { exists:true };
+  if (mode === 'update' || mode === 'upsert') write.updateMask = { fieldPaths:Object.keys(value) };
   return googleFetch(env, fsBase()+':commit', { method:'POST', body:JSON.stringify({ writes:[write] }) });
 }
 async function deleteDoc(env, collection, id, expectedUpdateTime = null) {
@@ -252,10 +250,10 @@ async function dispatch(name, data, user, env) {
       await setClaims(env,target,next);
       try {
         await writeDoc(env,'users',target.localId,{role:requested,name,phone,specialty,languages,publicProfile:requested==='agent',updatedAt:new Date().toISOString()});
-        if (requested==='agent') await writeDoc(env,'agentPublicProfiles',target.localId,{name,specialty,languages,publicProfile:true});
+        if (requested==='agent') await writeDoc(env,'agentPublicProfiles',target.localId,{name,specialty,languages,publicProfile:true},'upsert');
         else await deleteDoc(env,'agentPublicProfiles',target.localId).catch(()=>{});
         if (requested==='client') await deleteDoc(env,'userDirectory',target.localId).catch(()=>{});
-        else await writeDoc(env,'userDirectory',target.localId,{name,email:target.email||'',phone,role:requested,active:true,updatedAt:new Date().toISOString()});
+        else await writeDoc(env,'userDirectory',target.localId,{name,email:target.email||'',phone,role:requested,active:true,updatedAt:new Date().toISOString()},'upsert');
       } catch (e) { await setClaims(env,target,oldClaims).catch(()=>{}); throw e; }
       await audit(env,user,'staff_role_changed',{targetUid:target.localId,summary:oldRole+' → '+requested});
       return {uid:target.localId,role:requested,requiresReauthentication:true};
@@ -332,7 +330,7 @@ async function dispatch(name, data, user, env) {
     default: fail(404,'Route inconnue.','not-found');
   }
 }
-const ROUTES = new Set(['ensureClientRole','setStaffRole','createLead','createAppointment','saveProperty','deleteProperty','setPropertyStatus','assignLead','setLeadStatus','setAppointmentStatus','getExecutiveMetrics']);
+const ROUTES = new Set(['ensureClientRole','setStaffRole','createLead','createAppointment','saveProperty','deleteProperty','setPropertyStatus','assignLead','setLeadStatus' ,'setAppointmentStatus']);
 export async function onRequest(context) {
   const { request, env } = context;
   if (request.method === 'OPTIONS') return new Response(null,{status:204,headers:{'access-control-allow-origin':env.ALLOWED_ORIGIN||'https://luxelya-immobilier.pages.dev','access-control-allow-methods':'POST, GET, OPTIONS','access-control-allow-headers':'authorization,content-type,x-firebase-appcheck','access-control-max-age':'600','vary':'Origin'});
