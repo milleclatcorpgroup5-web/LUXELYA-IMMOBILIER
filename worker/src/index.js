@@ -50,13 +50,13 @@ async function verifyJwt(token, jwksUrl, expected) {
   if (expected.appId && claims.sub !== expected.appId) fail(401, 'Application App Check non autorisée.', 'unauthenticated');
   return claims;
 }
-async function verifyRequest(request, env) {
+async function verifyRequest(request, env, options = {}) {
   const authHeader = request.headers.get('authorization') || '';
   const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
   const user = await verifyJwt(idToken,
     'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com',
     { iss: 'https://securetoken.google.com/' + PROJECT_ID, aud: PROJECT_ID });
-  if (user.email_verified !== true) fail(403, 'Adresse e-mail non vérifiée.', 'failed-precondition');
+  if (!options.allowUnverified && user.email_verified !== true) fail(403, 'Adresse e-mail non vérifiée.', 'failed-precondition');
   const appToken = request.headers.get('x-firebase-appcheck') || '';
   const app = await verifyJwt(appToken, 'https://firebaseappcheck.googleapis.com/v1/jwks', {
     iss: 'https://firebaseappcheck.googleapis.com/' + PROJECT_NUMBER,
@@ -341,7 +341,7 @@ async function handleRequest(request, env) {
       const user=await verifyRequest(request,env); return json({data:await dispatch('getExecutiveMetrics',{},user,env)},200,{'access-control-allow-origin':env.ALLOWED_ORIGIN||'https://luxelya-immobilier.pages.dev','vary':'Origin'});
     }
     if (request.method!=='POST' || !ROUTES.has(name)) fail(404,'Route inconnue.','not-found');
-    const user=await verifyRequest(request,env);
+    const user=await verifyRequest(request,env,{allowUnverified:name==='ensureClientRole'});
     const body=await request.json().catch(()=>null);
     if (!body || typeof body!=='object' || Array.isArray(body)) fail(400,'Corps JSON invalide.','invalid-argument');
     return json({data:await dispatch(name,body.data||{},user,env)},200,{'access-control-allow-origin':env.ALLOWED_ORIGIN||'https://luxelya-immobilier.pages.dev','vary':'Origin'});
