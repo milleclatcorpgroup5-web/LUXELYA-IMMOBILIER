@@ -44,7 +44,8 @@ async function verifyJwt(token, jwksUrl, expected) {
   if (!valid) fail(401, 'Signature de jeton invalide.', 'unauthenticated');
   const now = Math.floor(Date.now() / 1000);
   if (claims.exp <= now || claims.iat > now + 60 || (claims.nbf && claims.nbf > now + 60)) fail(401, 'Jeton expiré ou pas encore valide.', 'unauthenticated');
-  if (claims.iss !== expected.iss || claims.aud !== expected.aud || !claims.sub) fail(401, 'Émetteur ou audience invalide.', 'unauthenticated');
+  const audOk = Array.isArray(claims.aud) ? claims.aud.includes(expected.aud) : claims.aud === expected.aud;
+  if (claims.iss !== expected.iss || !audOk || !claims.sub) fail(401, 'Émetteur ou audience invalide.', 'unauthenticated');
   if (expected.appId && claims.sub !== expected.appId) fail(401, 'Application App Check non autorisée.', 'unauthenticated');
   return claims;
 }
@@ -136,18 +137,21 @@ async function googleFetch(env, path, options = {}) {
   const token = await googleAccessToken(env);
   const response = await fetch(path, { ...options, headers:{ authorization:'Bearer '+token, 'content-type':'application/json', ...(options.headers||{}) } });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) fail(response.status === 404 ? 404 : 502, body.error?.message || 'Erreur du service Google.', 'backend-error');
+  if (!response.ok) fail([404,409,412].includes(response.status) ? response.status : 502, body.error?.message || 'Erreur du service Google.', 'backend-error');
   return body;
 }
 async function getDoc(env, collection, id) {
   try { const d = await googleFetch(env, fsBase()+'/'+collection+'/'+encodeURIComponent(id)); return { id, ...fromFields(d.fields), _name:d.name, _updateTime:d.updateTime }; }
   catch (e) { if (e.status === 404) return null; throw e; }
 }
-async function writeDoc(env, collection, id, value, mode = 'update') {
+async function writeDoc(env, collection, id, value, mode = 'update', expectedUpdateTime = null) {
   const name = fsBase()+'/'+collection+'/'+encodeURIComponent(id);
   const write = { update:{ name, fields:toFields(value) } };
   if (mode === 'create') write.currentDocument = { exists:false };
-  if (mode === 'update') write.currentDocument = { exists:true };
+  if (mode === 'update') {
+    write.currentDocument = expectedUpdateTime ? { updateTime:expectedUpdateTime } : { exists:true };
+    write.updateMask = { fieldPaths:Object.keys(value) };
+  }
   return googleFetch(env, fsBase()+':commit', { method:'POST', body:JSON.stringify({ writes:[write] }) });
 }
 async function deleteDoc(env, collection, id) {
@@ -158,8 +162,11 @@ async function queryDocs(env, collection, field, op, value, limit = 1000) {
   const rows = await googleFetch(env, fsBase()+':runQuery', { method:'POST', body:JSON.stringify({ structuredQuery:query }) });
   return rows.map(r => r.document).filter(Boolean).map(d => ({ id:d.name.split('/').pop(), ...fromFields(d.fields) }));
 }
-async function countDocs(env, collection, field, value) {
-  const structuredQuery = { from:[{collectionId:collection}], ...(field ? { where:{fieldFilter:{field:{fieldPath:field},op:'EQUAL',value:{stringValue:value}}} } : {}) };
+async function countDocs(env, collection, field, value, secondField, secondValue) {
+  const filters=[];
+  if (field) filters.push({fieldFilter:{field:{fieldPath:field},op:'EQUAL',value:typeof value==='boolean'?{booleanValue:value}:{stringValue:value}}});
+  if (secondField) filters.push({fieldFilter:{field:{fieldPath:secondField},op:'EQUAL',value:typeof secondValue==='boolean'?{booleanValue:secondValue}:{stringValue:secondValue}}});
+  const structuredQuery = { from:[{collectionId:collection}], ...(filters.length===1?{where:filters[0]}:filters.length>1?{where:{compositeFilter:{op:'AND',filters}}}:{}) };
   const result = await googleFetch(env, fsBase()+':runAggregationQuery', { method:'POST', body:JSON.stringify({ structuredAggregationQuery:{ structuredQuery, aggregations:[{alias:'count',count:{}}] } }) });
   return Number(result[0]?.result?.aggregateFields?.count?.integerValue || 0);
 }
@@ -194,7 +201,7 @@ async function setClaims(env, target, claims) {
 async function metrics(env) {
   const [properties,publishedProperties,pendingProperties,internalAgents,registeredClients,leadCount,appointmentCount] = await Promise.all([
     countDocs(env,'properties'), countDocs(env,'properties','status','published'), countDocs(env,'properties','status','pending'),
-    countDocs(env,'userDirectory','role','agent'), countDocs(env,'users','role','client'), countDocs(env,'leads'), countDocs(env,'appointments')
+    countDocs(env,'userDirectory','role','agent','active',true), countDocs(env,'users','role','client'), countDocs(env,'leads'), countDocs(env,'appointments')
   ]);
   return { properties,publishedProperties,pendingProperties,internalAgents,registeredClients,leadCount,appointmentCount,updatedAt:new Date().toISOString() };
 }
@@ -206,7 +213,10 @@ async function dispatch(name, data, user, env) {
       if (!profile || profile.role !== 'client') fail(412,'Profil client initial introuvable ou invalide.');
       if (['agent','admin','director'].includes(role) || user.superAdmin === true) return {role};
       if (role && role !== 'client') fail(403,'Rôle existant non modifiable.','permission-denied');
-      return { role:'client', refreshToken:true, pendingClaimUpdate:true };
+      const target=await authUser(env,uid), claims=JSON.parse(target.customAttributes||'{}');
+      if (claims.superAdmin===true || ['agent','admin','director'].includes(claims.role)) return {role:claims.role};
+      await setClaims(env,target,{...claims,role:'client'});
+      return { role:'client', refreshToken:true };
     }
     case 'setStaffRole': {
       assertAdmin(user); const superAdmin = user.superAdmin === true, requested = data.role;
@@ -269,7 +279,7 @@ async function dispatch(name, data, user, env) {
       const old=await getDoc(env,'properties',propertyId); if(!old) fail(404,'Annonce introuvable.','not-found');
       if(role==='agent' && !(old.agentId===uid && ['draft','pending','rejected'].includes(old.status))) fail(403,'Modification non autorisée.','permission-denied');
       const status=old.status==='rejected'?'pending':old.status;
-      await writeDoc(env,'properties',propertyId,{...clean,status,updatedAt:now}); await audit(env,user,'property_updated',{targetId:propertyId,summary:'Annonce modifiée; statut '+old.status+' → '+status}); return {id:propertyId,status};
+      await writeDoc(env,'properties',propertyId,{...clean,status,updatedAt:now},'update',old._updateTime); await audit(env,user,'property_updated',{targetId:propertyId,summary:'Annonce modifiée; statut '+old.status+' → '+status}); return {id:propertyId,status};
     }
     case 'deleteProperty': {
       requireRole(user,['agent','admin'],true); const id=str(data.propertyId,128,'propertyId'), old=await getDoc(env,'properties',id); if(!old) fail(404,'Annonce introuvable.','not-found');
@@ -281,7 +291,7 @@ async function dispatch(name, data, user, env) {
       if(!['published','rejected','pending'].includes(status)) fail(400,'Statut invalide.','invalid-argument');
       const old=await getDoc(env,'properties',id); if(!old) fail(404,'Annonce introuvable.','not-found');
       if(status==='published' && old.status==='rejected') fail(412,'Une annonce refusée doit être corrigée.');
-      await writeDoc(env,'properties',id,{status,reviewedBy:uid,reviewedAt:new Date().toISOString(),updatedAt:Date.now()});
+      await writeDoc(env,'properties',id,{status,reviewedBy:uid,reviewedAt:new Date().toISOString(),updatedAt:Date.now()},'update',old._updateTime);
       await audit(env,user,'property_status_changed',{targetId:id,summary:status}); return {success:true};
     }
     case 'assignLead': {
@@ -289,7 +299,7 @@ async function dispatch(name, data, user, env) {
       const leadId=str(data.leadId,128,'leadId'), agentUid=str(data.agentUid,128,'agentUid'), agent=await authUser(env,agentUid);
       if(JSON.parse(agent.customAttributes||'{}').role!=='agent' || !agent.emailVerified) fail(412,'Compte Agent invalide.');
       const lead=await getDoc(env,'leads',leadId); if(!lead) fail(404,'Demande introuvable.','not-found');
-      await writeDoc(env,'leads',leadId,{agentId:agentUid,status:'progress',assignedAt:Date.now(),assignedBy:uid});
+      await writeDoc(env,'leads',leadId,{agentId:agentUid,status:'progress',assignedAt:Date.now(),assignedBy:uid},'update',lead._updateTime);
       await audit(env,user,'lead_assigned',{targetUid:agentUid,targetId:leadId}); return {success:true};
     }
     case 'setLeadStatus': {
@@ -297,14 +307,14 @@ async function dispatch(name, data, user, env) {
       if(!LEAD_STATES.includes(status)) fail(400,'Statut demande invalide.','invalid-argument');
       const lead=await getDoc(env,'leads',id); if(!lead) fail(404,'Demande introuvable.','not-found');
       if(role==='agent' && lead.agentId!==uid) fail(403,'Demande non attribuée à cet agent.','permission-denied');
-      await writeDoc(env,'leads',id,{status,updatedAt:Date.now()}); await audit(env,user,'lead_status_changed',{targetId:id,summary:status}); return {success:true};
+      await writeDoc(env,'leads',id,{status,updatedAt:Date.now()},'update',lead._updateTime); await audit(env,user,'lead_status_changed',{targetId:id,summary:status}); return {success:true};
     }
     case 'setAppointmentStatus': {
       requireRole(user,['agent','admin'],true); const id=str(data.appointmentId,128,'appointmentId'), status=data.status;
       if(!APPOINTMENT_STATES.includes(status) || status==='new') fail(400,'Statut rendez-vous invalide.','invalid-argument');
       const appt=await getDoc(env,'appointments',id); if(!appt) fail(404,'Rendez-vous introuvable.','not-found');
       if(role==='agent' && appt.agentId!==uid) fail(403,'Rendez-vous non attribué à cet agent.','permission-denied');
-      await writeDoc(env,'appointments',id,{status,updatedAt:Date.now()}); await audit(env,user,'appointment_status_changed',{targetId:id,summary:status}); return {success:true};
+      await writeDoc(env,'appointments',id,{status,updatedAt:Date.now()},'update',appt._updateTime); await audit(env,user,'appointment_status_changed',{targetId:id,summary:status}); return {success:true};
     }
     case 'getExecutiveMetrics': {
       if (!['admin','director'].includes(role) || !user.firebase?.sign_in_second_factor) fail(403,'Accès Direction/Admin avec MFA requis.','permission-denied');
