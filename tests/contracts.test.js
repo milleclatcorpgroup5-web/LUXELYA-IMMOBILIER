@@ -34,7 +34,9 @@ test('property form currency choices exactly match backend validation', () => {
 
 test('every privileged browser operation maps to a Worker endpoint', () => {
   const called = [...html.matchAll(/workerCallable\('([^']+)'/g)].map(match => match[1]);
-  const declared = new Set([...worker.matchAll(/'([A-Za-z][A-Za-z0-9]+)'(?=,?\s*\])/g)].map(match => match[1]));
+  const routeBlock = worker.match(/const ROUTES = new Set\(\[([\s\S]*?)\]\);/);
+  assert.ok(routeBlock, 'Worker route allowlist must exist');
+  const declared = new Set([...routeBlock[1].matchAll(/'([A-Za-z][A-Za-z0-9]+)'/g)].map(match => match[1]));
   assert.ok(called.length >= 10, 'expected browser Worker calls');
   for (const name of new Set(called)) {
     assert.ok(['getExecutiveMetrics', ...declared].includes(name), `Missing Worker route: ${name}`);
@@ -133,6 +135,8 @@ test('Cloudflare Pages build contract generates Firebase config for the producti
   ]) assert.ok(generator.includes(`'${name}'`), `Build must require ${name}`);
   assert.match(generator, /config\.projectId !== 'luxelya-immobilier'/);
   assert.match(generator, /firebase-config\.js/);
+  assert.match(generator, /LUXELYA_API_BASE_URL/);
+  assert.equal(firebaseJson.functions, undefined, 'Firebase CLI must not deploy the retired Functions backend');
 });
 
 test('public Firebase configuration contains no Admin SDK credential', () => {
