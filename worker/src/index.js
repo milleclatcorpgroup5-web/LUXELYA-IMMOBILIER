@@ -338,7 +338,7 @@ export async function onRequest(context) {
     const user=await verifyRequest(request,env);
     const body=await request.json().catch(()=>null);
     if (!body || typeof body!=='object' || Array.isArray(body)) fail(400,'Corps JSON invalide.','invalid-argument');
-    return json({data:await dispatch(name,body.data||{},user,env)});
+    return json({data:await dispatch(name,body.data||{},user,env)},200,{'access-control-allow-origin':env.ALLOWED_ORIGIN||'https://luxelya-immobilier.pages.dev','vary':'Origin'});
   } catch(e) {
     const status=e instanceof HttpError?e.status:500;
     return json({error:{code:e.code||'internal',message:status===500?'Erreur interne du serveur.':e.message}},status,{
