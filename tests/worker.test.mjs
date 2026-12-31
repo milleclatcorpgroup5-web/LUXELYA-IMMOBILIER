@@ -74,6 +74,56 @@ test('daily request limits use Firestore update-time preconditions and bounded c
   assert.match(body, /currentDocument/);
 });
 
+
+test('concurrent daily-limit writes use compare-and-set and never exceed the cap', async () => {
+  const originalFetch = globalThis.fetch;
+  const docs = new Map();
+  let updateCounter = 0;
+  const keyPair = await crypto.subtle.generateKey(
+    {name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},
+    true,['sign','verify']
+  );
+  const der = new Uint8Array(await crypto.subtle.exportKey('pkcs8',keyPair.privateKey));
+  let binary = ''; for (const byte of der) binary += String.fromCharCode(byte);
+  const privateKey = '-----BEGIN PRIVATE KEY-----\\n' + btoa(binary).match(/.{1,64}/g).join('\\n') + '\\n-----END PRIVATE KEY-----';
+  globalThis.fetch = async (input, init={}) => {
+    const url = String(input);
+    if (url === 'https://oauth2.googleapis.com/token') {
+      return Response.json({access_token:'unit-test-access-token',expires_in:3600});
+    }
+    if (url.includes('/documents/rateLimits/')) {
+      const uid = decodeURIComponent(url.split('/').pop());
+      if ((init.method || 'GET') === 'GET') {
+        const doc = docs.get(uid);
+        return doc ? Response.json({fields:__test.toFields(doc.data),updateTime:doc.updateTime})
+          : Response.json({error:{message:'missing'}},{status:404});
+      }
+    }
+    if (url.endsWith(':commit')) {
+      const body = JSON.parse(init.body);
+      const write = body.writes[0], uid = write.update.name.split('/').pop();
+      const current = docs.get(uid), pre = write.currentDocument || {};
+      if (pre.exists === false && current) return Response.json({error:{message:'exists'}},{status:409});
+      if (pre.updateTime && (!current || current.updateTime !== pre.updateTime)) return Response.json({error:{message:'stale'}},{status:409});
+      docs.set(uid,{data:__test.fromFields(write.update.fields),updateTime:'2026-12-31T00:00:' + String(++updateCounter).padStart(2,'0') + 'Z'});
+      return Response.json({writeResults:[{}]});
+    }
+    throw new Error('Unexpected mocked URL: '+url);
+  };
+  const env = {SERVICE_ACCOUNT_EMAIL:'worker-test@example.test',SERVICE_ACCOUNT_PRIVATE_KEY:privateKey};
+  try {
+    const successes = await Promise.all([1,2,3].map(() => __test.dailyLimit(env,'concurrent-user','lead',5)));
+    assert.equal(successes.length,3);
+    assert.equal(docs.get('concurrent-user').data.leadCount,3);
+    const limited = await Promise.allSettled([1,2,3].map(() => __test.dailyLimit(env,'limited-user','lead',2)));
+    assert.equal(limited.filter(x => x.status==='fulfilled').length,2);
+    assert.equal(limited.filter(x => x.status==='rejected' && x.reason.status===429).length,1);
+    assert.equal(docs.get('limited-user').data.leadCount,2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('browser-facing Worker route list does not include Firestore direct-write helpers', () => {
   for (const name of ['writeDoc','deleteDoc','setClaims','dailyLimit','googleAccessToken']) assert.equal(__test.ROUTES.has(name),false);
 });
