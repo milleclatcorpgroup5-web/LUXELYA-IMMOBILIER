@@ -85,7 +85,7 @@ test('concurrent daily-limit writes use compare-and-set and never exceed the cap
   );
   const der = new Uint8Array(await crypto.subtle.exportKey('pkcs8',keyPair.privateKey));
   let binary = ''; for (const byte of der) binary += String.fromCharCode(byte);
-  const privateKey = '-----BEGIN PRIVATE KEY-----\\n' + btoa(binary).match(/.{1,64}/g).join('\\n') + '\\n-----END PRIVATE KEY-----';
+  const privateKey = '-----BEGIN PRIVATE KEY-----\n' + btoa(binary).match(/.{1,64}/g).join('\n') + '\n-----END PRIVATE KEY-----';
   globalThis.fetch = async (input, init={}) => {
     const url = String(input);
     if (url === 'https://oauth2.googleapis.com/token') {
