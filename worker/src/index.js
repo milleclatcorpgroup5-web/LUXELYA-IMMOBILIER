@@ -178,14 +178,14 @@ async function audit(env, user, action, details = {}) {
 async function dailyLimit(env, uid, kind, limit) {
   const ref = fsBase()+'/rateLimits/'+encodeURIComponent(uid);
   for (let attempt=0; attempt<5; attempt++) {
-    const doc = await googleFetch(env,ref);
-    const current = fromFields(doc.fields);
+    let doc=null; try { doc=await googleFetch(env,ref); } catch(e) { if(e.status!==404) throw e; }
+    const current = doc ? fromFields(doc.fields) : {};
     const day = new Date().toISOString().slice(0,10), key = kind+'Count';
     const count = current.day === day ? Number(current[key]||0) : 0;
     if (count >= limit) fail(429,'Limite quotidienne atteinte.','resource-exhausted');
     const value = { ...(current.day===day?current:{}), day, [key]:count+1, updatedAt:new Date().toISOString(), expireAt:new Date(Date.now()+259200000).toISOString() };
     try {
-      const response = await googleFetch(env,fsBase()+':commit',{method:'POST',body:JSON.stringify({writes:[{update:{name:ref,fields:toFields(value)},currentDocument:doc.updateTime?{updateTime:doc.updateTime}:{exists:false}}]})});
+      const response = await googleFetch(env,fsBase()+':commit',{method:'POST',body:JSON.stringify({writes:[{update:{name:ref,fields:toFields(value)},currentDocument:doc?.updateTime?{updateTime:doc.updateTime}:{exists:false}}]})});
       return response;
     } catch (e) { if (e.status !== 409 && e.status !== 412) throw e; }
   }
@@ -332,7 +332,7 @@ export async function onRequest(context) {
   try {
     const url=new URL(request.url), name=url.pathname.replace(/^\/api\/?/,'').split('/')[0];
     if (request.method==='GET' && name==='metrics') {
-      const user=await verifyRequest(request,env); return json({data:await dispatch('getExecutiveMetrics',{},user,env)});
+      const user=await verifyRequest(request,env); return json({data:await dispatch('getExecutiveMetrics',{},user,env)},200,{'access-control-allow-origin':env.ALLOWED_ORIGIN||'https://luxelya-immobilier.pages.dev','vary':'Origin'});
     }
     if (request.method!=='POST' || !ROUTES.has(name)) fail(404,'Route inconnue.','not-found');
     const user=await verifyRequest(request,env);
