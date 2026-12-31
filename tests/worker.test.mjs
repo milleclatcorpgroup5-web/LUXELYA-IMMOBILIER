@@ -12,6 +12,13 @@ test('Worker does not expose an unprotected role or metrics route', () => {
   assert.equal(__test.ROUTES.has('getExecutiveMetrics'), false);
 });
 
+test('registration bootstrap is the only route that may precede email verification', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../worker/src/index.js', import.meta.url), 'utf8');
+  assert.match(source, /allowUnverified:name==='ensureClientRole'/);
+  assert.match(source, /if \(!options\.allowUnverified && user\.email_verified !== true\)/);
+});
+
 test('MFA is mandatory for staff actions', () => {
   assert.throws(() => __test.requireRole({role:'agent'}, ['agent','admin'], true), /Authentification multifacteur/);
   assert.doesNotThrow(() => __test.requireRole({role:'agent',firebase:{sign_in_second_factor:'totp'}}, ['agent','admin'], true));
