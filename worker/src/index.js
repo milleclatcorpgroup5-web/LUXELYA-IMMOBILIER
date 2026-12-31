@@ -200,11 +200,11 @@ async function dailyLimit(env, uid, kind, limit) {
   fail(503,'Conflit de limite quotidienne : réessayez.','aborted');
 }
 async function authUser(env, uid) {
-  const result = await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts:lookup',{method:'POST',body:JSON.stringify({localId:[uid]})});
+  const result = await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts:lookup',{method:'POST',body:JSON.stringify({targetProjectId:PROJECT_ID,localId:[uid]})});
   const user = result.users?.[0]; if (!user) fail(404,'Utilisateur introuvable.','not-found'); return user;
 }
 async function setClaims(env, target, claims) {
-  await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts:update',{method:'POST',body:JSON.stringify({localId:target.localId,customAttributes:JSON.stringify(claims)})});
+  await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts:update',{method:'POST',body:JSON.stringify({targetProjectId:PROJECT_ID,localId:target.localId,customAttributes:JSON.stringify(claims)})});
 }
 async function metrics(env) {
   const [properties,publishedProperties,pendingProperties,internalAgents,registeredClients,leadCount,appointmentCount] = await Promise.all([
