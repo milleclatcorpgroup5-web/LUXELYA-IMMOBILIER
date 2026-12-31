@@ -1,0 +1,14 @@
+name = "luxelya-immobilier-api"
+main = "src/index.js"
+compatibility_date = "2026-12-31"
+workers_dev = true
+
+[vars]
+FIREBASE_PROJECT_ID = "luxelya-immobilier"
+FIREBASE_PROJECT_NUMBER = "365568731751"
+ALLOWED_ORIGIN = "https://luxelya-immobilier.pages.dev"
+
+# Configure these as encrypted Worker secrets, never as vars:
+# SERVICE_ACCOUNT_EMAIL
+# SERVICE_ACCOUNT_PRIVATE_KEY
+# FIREBASE_APP_ID
