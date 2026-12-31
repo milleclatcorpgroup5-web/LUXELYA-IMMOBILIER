@@ -12,7 +12,9 @@ aggregates on demand. This replaces the five event triggers; no background trigg
 
 Every route requires a Firebase ID token in `Authorization: Bearer ...` and a Firebase
 App Check token in `X-Firebase-AppCheck`. The Worker verifies RS256 signatures against
-Google/Firebase public JWKS, issuer, audience, expiry, verified email and App Check app ID.
+Google/Firebase public JWKS, issuer, audience, expiry and App Check app ID. Verified email
+is required on all business routes; `ensureClientRole` is the deliberate exception so a
+newly registered account can receive its initial client claim before email verification.
 Staff operations check the role claim and the Firebase MFA second-factor claim.
 
 ## Required encrypted Worker secrets
