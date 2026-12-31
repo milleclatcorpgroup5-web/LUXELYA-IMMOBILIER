@@ -2,10 +2,11 @@
   "name": "luxelya-immobilier-security-tests",
   "private": true,
   "scripts": {
-    "test": "node --test tests/domain.test.js tests/contracts.test.js",
+    "test": "node --test tests/domain.test.js tests/contracts.test.js tests/worker.test.mjs",
     "test:rules": "firebase emulators:exec --project demo-luxelya-immobilier-v3 --only firestore,storage \"node --test tests/*.rules.test.js\"",
     "test:all": "npm test && npm run test:rules",
-    "build": "node scripts/generate-firebase-config.js"
+    "build": "node scripts/generate-firebase-config.js",
+    "test:worker": "node --test tests/worker.test.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",
