@@ -1,6 +1,6 @@
 # LUXÉLYA IMMOBILIER — Cloudflare Worker API (migration candidate)
 
-This Worker is a **branch-only migration candidate**. It is not deployed and is not connected to Production.
+This standalone Cloudflare Worker is a **branch-only migration candidate**. Wrangler deploys its standard module `fetch(request, env)` handler; it is not deployed and is not connected to Production.
 
 ## Routes
 
