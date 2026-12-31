@@ -75,6 +75,10 @@ function assertAdmin(user) {
   if (roleOf(user) !== 'admin' && user.superAdmin !== true) fail(403, 'Action réservée à l’administration.', 'permission-denied');
   if (!user.firebase?.sign_in_second_factor) fail(403, 'Authentification multifacteur requise.', 'failed-precondition');
 }
+function canGrantStaffRole(superAdmin, requestedRole) { return ROLES.includes(requestedRole) && (superAdmin === true || requestedRole === 'agent'); }
+function agentCanEditProperty(uid, property) { return Boolean(property && property.agentId === uid && ['draft','pending','rejected'].includes(property.status)); }
+function recordAssignedToAgent(uid, record) { return Boolean(record && record.agentId === uid); }
+function canReadMetrics(user) { return ['admin','director'].includes(roleOf(user)) && Boolean(user.firebase?.sign_in_second_factor); }
 function str(value, max, field) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > max) fail(400, 'Champ invalide : ' + field + '.', 'invalid-argument');
   return value.trim();
@@ -225,7 +229,7 @@ async function dispatch(name, data, user, env) {
     }
     case 'setStaffRole': {
       assertAdmin(user); const superAdmin = user.superAdmin === true, requested = data.role;
-      if (!ROLES.includes(requested) || (!superAdmin && requested !== 'agent')) fail(403,'Attribution de rôle interdite.','permission-denied');
+      if (!canGrantStaffRole(superAdmin,requested)) fail(403,'Attribution de rôle interdite.','permission-denied');
       let target;
       if (data.targetUid) target = await authUser(env,String(data.targetUid));
       else if (data.targetEmail) {
@@ -282,7 +286,7 @@ async function dispatch(name, data, user, env) {
       const now=Date.now();
       if (!propertyId) { const id=crypto.randomUUID(); await writeDoc(env,'properties',id,{...clean,agentId:uid,agentName:profile.name,status:'pending',createdAt:now,updatedAt:now},'create'); await audit(env,user,'property_created',{targetId:id,summary:'Annonce soumise pour vérification'}); return {id,status:'pending'}; }
       const old=await getDoc(env,'properties',propertyId); if(!old) fail(404,'Annonce introuvable.','not-found');
-      if(role==='agent' && !(old.agentId===uid && ['draft','pending','rejected'].includes(old.status))) fail(403,'Modification non autorisée.','permission-denied');
+      if(role==='agent' && !agentCanEditProperty(uid,old)) fail(403,'Modification non autorisée.','permission-denied');
       const status=old.status==='rejected'?'pending':old.status;
       await writeDoc(env,'properties',propertyId,{...clean,status,updatedAt:now},'update',old._updateTime); await audit(env,user,'property_updated',{targetId:propertyId,summary:'Annonce modifiée; statut '+old.status+' → '+status}); return {id:propertyId,status};
     }
@@ -311,18 +315,18 @@ async function dispatch(name, data, user, env) {
       requireRole(user,['agent','admin'],true); const id=str(data.leadId,128,'leadId'), status=data.status;
       if(!LEAD_STATES.includes(status)) fail(400,'Statut demande invalide.','invalid-argument');
       const lead=await getDoc(env,'leads',id); if(!lead) fail(404,'Demande introuvable.','not-found');
-      if(role==='agent' && lead.agentId!==uid) fail(403,'Demande non attribuée à cet agent.','permission-denied');
+      if(role==='agent' && !recordAssignedToAgent(uid,lead)) fail(403,'Demande non attribuée à cet agent.','permission-denied');
       await writeDoc(env,'leads',id,{status,updatedAt:Date.now()},'update',lead._updateTime); await audit(env,user,'lead_status_changed',{targetId:id,summary:status}); return {success:true};
     }
     case 'setAppointmentStatus': {
       requireRole(user,['agent','admin'],true); const id=str(data.appointmentId,128,'appointmentId'), status=data.status;
       if(!APPOINTMENT_STATES.includes(status) || status==='new') fail(400,'Statut rendez-vous invalide.','invalid-argument');
       const appt=await getDoc(env,'appointments',id); if(!appt) fail(404,'Rendez-vous introuvable.','not-found');
-      if(role==='agent' && appt.agentId!==uid) fail(403,'Rendez-vous non attribué à cet agent.','permission-denied');
+      if(role==='agent' && !recordAssignedToAgent(uid,appt)) fail(403,'Rendez-vous non attribué à cet agent.','permission-denied');
       await writeDoc(env,'appointments',id,{status,updatedAt:Date.now()},'update',appt._updateTime); await audit(env,user,'appointment_status_changed',{targetId:id,summary:status}); return {success:true};
     }
     case 'getExecutiveMetrics': {
-      if (!['admin','director'].includes(role) || !user.firebase?.sign_in_second_factor) fail(403,'Accès Direction/Admin avec MFA requis.','permission-denied');
+      if (!canReadMetrics(user)) fail(403,'Accès Direction/Admin avec MFA requis.','permission-denied');
       return await metrics(env);
     }
     default: fail(404,'Route inconnue.','not-found');
@@ -351,4 +355,4 @@ export async function onRequest(context) {
     });
   }
 }
-export const __test = { verifyJwt, verifyRequest, requireRole, assertAdmin, validateProperty, toFields, fromFields, ROUTES, metrics, dispatch };
+export const __test = { verifyJwt, verifyRequest, requireRole, assertAdmin, validateProperty, toFields, fromFields, ROUTES, metrics, dispatch, canGrantStaffRole, agentCanEditProperty, recordAssignedToAgent, canReadMetrics };
