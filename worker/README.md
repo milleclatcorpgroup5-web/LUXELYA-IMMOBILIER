@@ -24,14 +24,25 @@ been reviewed. The runtime expects:
 - `FIREBASE_APP_ID` (the exact Firebase Web App ID)
 
 The service account must be dedicated to this Worker. It must not have Owner, Editor,
-Service Account Token Creator, or project-wide Firebase Admin privileges. Before a key is
-issued, validate the exact IAM permissions required by Firestore REST and Identity Toolkit
-custom-claim updates in a disposable project. If least privilege cannot be demonstrated,
-do not issue a key. Never place a key in Git, a Pages build variable, the browser, or chat.
+Service Account Token Creator, `roles/identitytoolkit.admin`, `roles/datastore.user`, or
+project-wide Firebase Admin privileges. The API discovery document specifies the
+`cloud-platform` OAuth scope for the project-scoped Identity Toolkit account lookup/update
+methods. IAM permissions, not the OAuth scope, must enforce least privilege.
 
-The OAuth token is minted for the narrow Datastore and Identity Toolkit scopes. Scope
-restriction is not a substitute for IAM restriction. Key rotation, revocation, audit logs,
-and secret access controls remain mandatory.
+Candidate custom-role permissions to validate in an isolated project:
+- `firebaseauth.users.get`
+- `firebaseauth.users.update`
+- `datastore.entities.get`
+- `datastore.entities.list`
+- `datastore.entities.create`
+- `datastore.entities.update`
+- `datastore.entities.delete`
+
+Do not add broad permissions to make a failing test pass. Confirm each permission against
+Google's current method-level IAM requirements and use a dedicated custom role. If least
+privilege cannot be demonstrated, do not issue a key. Never place a key in Git, a Pages
+build variable, the browser, or chat. Key rotation, revocation, audit logs, and secret
+access controls remain mandatory.
 
 ## Important implementation gates
 
