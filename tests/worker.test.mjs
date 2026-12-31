@@ -70,6 +70,66 @@ test('Firestore REST field encoding round-trips supported primitive values', () 
   assert.deepEqual(__test.fromFields(__test.toFields(source)), source);
 });
 
+
+test('Firebase ID token and App Check JWT signatures, issuers and audiences are verified', async () => {
+  const originalFetch = globalThis.fetch;
+  const now = Math.floor(Date.now()/1000);
+  const idPair = await crypto.subtle.generateKey(
+    {name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},
+    true,['sign','verify']
+  );
+  const appPair = await crypto.subtle.generateKey(
+    {name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},
+    true,['sign','verify']
+  );
+  const idJwk = await crypto.subtle.exportKey('jwk',idPair.publicKey);
+  const appJwk = await crypto.subtle.exportKey('jwk',appPair.publicKey);
+  idJwk.kid='id-test-key'; idJwk.alg='RS256'; idJwk.use='sig';
+  appJwk.kid='app-test-key'; appJwk.alg='RS256'; appJwk.use='sig';
+  const encode = value => Buffer.from(typeof value==='string'?value:JSON.stringify(value)).toString('base64url');
+  const sign = async (claims,key,kid) => {
+    const header=encode({alg:'RS256',typ:'JWT',kid});
+    const payload=encode(claims);
+    const bytes=new TextEncoder().encode(header+'.'+payload);
+    const signature=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,bytes);
+    return header+'.'+payload+'.'+Buffer.from(signature).toString('base64url');
+  };
+  globalThis.fetch = async url => {
+    const keys=String(url).includes('firebaseappcheck')?[appJwk]:[idJwk];
+    return Response.json({keys});
+  };
+  try {
+    const idClaims={iss:'https://securetoken.google.com/luxelya-immobilier',aud:'luxelya-immobilier',
+      sub:'test-user',iat:now,exp:now+3600,email_verified:true,role:'agent',
+      firebase:{sign_in_second_factor:'totp'}};
+    const appClaims={iss:'https://firebaseappcheck.googleapis.com/365568731751',
+      aud:['projects/365568731751'],sub:'1:365568731751:web:test-app',iat:now,exp:now+3600};
+    const idToken=await sign(idClaims,idPair.privateKey,'id-test-key');
+    const appToken=await sign(appClaims,appPair.privateKey,'app-test-key');
+    const request=new Request('https://worker.example/api/test',{headers:{
+      authorization:'Bearer '+idToken,'x-firebase-appcheck':appToken
+    }});
+    const verified=await __test.verifyRequest(request,{FIREBASE_APP_ID:'1:365568731751:web:test-app'});
+    assert.equal(verified.uid,'test-user');
+    assert.equal(verified.role,'agent');
+    const badRequest=new Request('https://worker.example/api/test',{headers:{authorization:'Bearer '+idToken}});
+    await assert.rejects(__test.verifyRequest(badRequest,{FIREBASE_APP_ID:'1:365568731751:web:test-app'}),e=>e.status===401);
+    const unverifiedToken=await sign({...idClaims,email_verified:false},idPair.privateKey,'id-test-key');
+    const unverifiedRequest=new Request('https://worker.example/api/ensureClientRole',{headers:{
+      authorization:'Bearer '+unverifiedToken,'x-firebase-appcheck':appToken
+    }});
+    await assert.rejects(__test.verifyRequest(unverifiedRequest,{FIREBASE_APP_ID:'1:365568731751:web:test-app'}),e=>e.status===403);
+    assert.equal((await __test.verifyRequest(unverifiedRequest,{FIREBASE_APP_ID:'1:365568731751:web:test-app'},{allowUnverified:true})).uid,'test-user');
+    const tampered=idToken.slice(0,-1)+(idToken.endsWith('a')?'b':'a');
+    const tamperedRequest=new Request('https://worker.example/api/test',{headers:{
+      authorization:'Bearer '+tampered,'x-firebase-appcheck':appToken
+    }});
+    await assert.rejects(__test.verifyRequest(tamperedRequest,{FIREBASE_APP_ID:'1:365568731751:web:test-app'}),e=>e.status===401);
+  } finally {
+    globalThis.fetch=originalFetch;
+  }
+});
+
 test('daily request limits use Firestore update-time preconditions and bounded conflict retries', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../worker/src/index.js', import.meta.url), 'utf8');
