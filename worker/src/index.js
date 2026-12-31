@@ -132,7 +132,7 @@ async function googleAccessToken(env) {
   if (accessTokenCache.token && accessTokenCache.expiresAt > Date.now()+60000) return accessTokenCache.token;
   const now = Math.floor(Date.now()/1000);
   const header = b64url(new TextEncoder().encode(JSON.stringify({ alg:'RS256', typ:'JWT' })));
-  const claim = b64url(new TextEncoder().encode(JSON.stringify({ iss:env.SERVICE_ACCOUNT_EMAIL, scope:'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit', aud:'https://oauth2.googleapis.com/token', iat:now, exp:now+3600 })));
+  const claim = b64url(new TextEncoder().encode(JSON.stringify({ iss:env.SERVICE_ACCOUNT_EMAIL, scope:'https://www.googleapis.com/auth/cloud-platform', aud:'https://oauth2.googleapis.com/token', iat:now, exp:now+3600 })));
   const key = await crypto.subtle.importKey('pkcs8', pemBytes(env.SERVICE_ACCOUNT_PRIVATE_KEY), { name:'RSASSA-PKCS1-v1_5', hash:'SHA-256' }, false, ['sign']);
   const sig = b64url(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(header+'.'+claim)));
   const response = await fetch('https://oauth2.googleapis.com/token', { method:'POST', headers:{'content-type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({ grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion:header+'.'+claim+'.'+sig }) });
@@ -199,11 +199,11 @@ async function dailyLimit(env, uid, kind, limit) {
   fail(503,'Conflit de limite quotidienne : réessayez.','aborted');
 }
 async function authUser(env, uid) {
-  const result = await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/accounts:lookup',{method:'POST',body:JSON.stringify({localId:[uid]})});
+  const result = await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts:lookup',{method:'POST',body:JSON.stringify({localId:[uid]})});
   const user = result.users?.[0]; if (!user) fail(404,'Utilisateur introuvable.','not-found'); return user;
 }
 async function setClaims(env, target, claims) {
-  await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/accounts:update',{method:'POST',body:JSON.stringify({localId:target.localId,customAttributes:JSON.stringify(claims)})});
+  await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts:update',{method:'POST',body:JSON.stringify({localId:target.localId,customAttributes:JSON.stringify(claims)})});
 }
 async function metrics(env) {
   const [properties,publishedProperties,pendingProperties,internalAgents,registeredClients,leadCount,appointmentCount] = await Promise.all([
