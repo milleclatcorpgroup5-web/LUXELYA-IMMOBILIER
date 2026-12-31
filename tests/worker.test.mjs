@@ -120,7 +120,7 @@ test('Firebase ID token and App Check JWT signatures, issuers and audiences are 
     }});
     await assert.rejects(__test.verifyRequest(unverifiedRequest,{FIREBASE_APP_ID:'1:365568731751:web:test-app'}),e=>e.status===403);
     assert.equal((await __test.verifyRequest(unverifiedRequest,{FIREBASE_APP_ID:'1:365568731751:web:test-app'},{allowUnverified:true})).uid,'test-user');
-    const tampered=idToken.slice(0,-1)+(idToken.endsWith('a')?'b':'a');
+    const tokenParts=idToken.split('.'); tokenParts[2]=(tokenParts[2][0]==='A'?'B':'A')+tokenParts[2].slice(1); const tampered=tokenParts.join('.');
     const tamperedRequest=new Request('https://worker.example/api/test',{headers:{
       authorization:'Bearer '+tampered,'x-firebase-appcheck':appToken
     }});
