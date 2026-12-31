@@ -331,8 +331,7 @@ async function dispatch(name, data, user, env) {
   }
 }
 const ROUTES = new Set(['ensureClientRole','setStaffRole','createLead','createAppointment','saveProperty','deleteProperty','setPropertyStatus','assignLead','setLeadStatus' ,'setAppointmentStatus']);
-export async function onRequest(context) {
-  const { request, env } = context;
+async function handleRequest(request, env) {
   if (request.method === 'OPTIONS') return new Response(null,{status:204,headers:{'access-control-allow-origin':env.ALLOWED_ORIGIN||'https://luxelya-immobilier.pages.dev','access-control-allow-methods':'POST, GET, OPTIONS','access-control-allow-headers':'authorization,content-type,x-firebase-appcheck','access-control-max-age':'600','vary':'Origin'}});
   const origin=request.headers.get('origin');
   if (origin && origin !== (env.ALLOWED_ORIGIN||'https://luxelya-immobilier.pages.dev')) return json({error:{code:'permission-denied',message:'Origine non autorisée.'}},403);
@@ -353,4 +352,5 @@ export async function onRequest(context) {
     });
   }
 }
+export default { fetch: handleRequest };
 export const __test = { verifyJwt, verifyRequest, requireRole, assertAdmin, validateProperty, toFields, fromFields, ROUTES, metrics, dispatch, canGrantStaffRole, agentCanEditProperty, recordAssignedToAgent, canReadMetrics, dailyLimit };
