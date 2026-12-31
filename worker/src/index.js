@@ -175,7 +175,8 @@ async function countDocs(env, collection, field, value, secondField, secondValue
   if (secondField) filters.push({fieldFilter:{field:{fieldPath:secondField},op:'EQUAL',value:typeof secondValue==='boolean'?{booleanValue:secondValue}:{stringValue:secondValue}}});
   const structuredQuery = { from:[{collectionId:collection}], ...(filters.length===1?{where:filters[0]}:filters.length>1?{where:{compositeFilter:{op:'AND',filters}}}:{}) };
   const result = await googleFetch(env, fsBase()+':runAggregationQuery', { method:'POST', body:JSON.stringify({ structuredAggregationQuery:{ structuredQuery, aggregations:[{alias:'count',count:{}}] } }) });
-  return Number(result[0]?.result?.aggregateFields?.count?.integerValue || 0);
+  const first=Array.isArray(result)?result[0]:result;
+  return Number(first?.result?.aggregateFields?.count?.integerValue || 0);
 }
 async function audit(env, user, action, details = {}) {
   const id = crypto.randomUUID();
