@@ -8,6 +8,7 @@ const LEAD_STATES = ['new', 'progress', 'closed'];
 const APPOINTMENT_STATES = ['new', 'confirmed', 'cancelled'];
 const ALLOWED_IMAGE_HOSTS = ['firebasestorage.googleapis.com', 'storage.googleapis.com', 'images.unsplash.com'];
 const jwksCache = new Map();
+let accessTokenCache = { token:null, expiresAt:0 };
 
 class HttpError extends Error {
   constructor(status, message, code = 'failed-precondition') {
@@ -124,6 +125,7 @@ function fromFields(fields = {}) {
 }
 async function googleAccessToken(env) {
   if (!env.SERVICE_ACCOUNT_EMAIL || !env.SERVICE_ACCOUNT_PRIVATE_KEY) fail(503, 'Identité serveur non configurée : migration non activée.', 'unavailable');
+  if (accessTokenCache.token && accessTokenCache.expiresAt > Date.now()+60000) return accessTokenCache.token;
   const now = Math.floor(Date.now()/1000);
   const header = b64url(new TextEncoder().encode(JSON.stringify({ alg:'RS256', typ:'JWT' })));
   const claim = b64url(new TextEncoder().encode(JSON.stringify({ iss:env.SERVICE_ACCOUNT_EMAIL, scope:'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit', aud:'https://oauth2.googleapis.com/token', iat:now, exp:now+3600 })));
@@ -131,7 +133,9 @@ async function googleAccessToken(env) {
   const sig = b64url(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(header+'.'+claim)));
   const response = await fetch('https://oauth2.googleapis.com/token', { method:'POST', headers:{'content-type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({ grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion:header+'.'+claim+'.'+sig }) });
   if (!response.ok) fail(503, 'Impossible d’obtenir le jeton serveur.', 'unavailable');
-  return (await response.json()).access_token;
+  const result=await response.json();
+  accessTokenCache={token:result.access_token,expiresAt:Date.now()+Math.max(60,(result.expires_in||3600)-120)*1000};
+  return accessTokenCache.token;
 }
 async function googleFetch(env, path, options = {}) {
   const token = await googleAccessToken(env);
@@ -154,8 +158,9 @@ async function writeDoc(env, collection, id, value, mode = 'update', expectedUpd
   }
   return googleFetch(env, fsBase()+':commit', { method:'POST', body:JSON.stringify({ writes:[write] }) });
 }
-async function deleteDoc(env, collection, id) {
-  return googleFetch(env, fsBase()+':commit', { method:'POST', body:JSON.stringify({ writes:[{ delete:fsBase()+'/'+collection+'/'+encodeURIComponent(id), currentDocument:{ exists:true } }] }) });
+async function deleteDoc(env, collection, id, expectedUpdateTime = null) {
+  const currentDocument=expectedUpdateTime?{updateTime:expectedUpdateTime}:{exists:true};
+  return googleFetch(env, fsBase()+':commit', { method:'POST', body:JSON.stringify({ writes:[{ delete:fsBase()+'/'+collection+'/'+encodeURIComponent(id), currentDocument }] }) });
 }
 async function queryDocs(env, collection, field, op, value, limit = 1000) {
   const query = { from:[{collectionId:collection}], limit, ...(field ? { where:{fieldFilter:{field:{fieldPath:field},op, value: typeof value === 'number' ? {integerValue:String(value)} : {stringValue:String(value)}}} } : {}) };
@@ -284,7 +289,7 @@ async function dispatch(name, data, user, env) {
     case 'deleteProperty': {
       requireRole(user,['agent','admin'],true); const id=str(data.propertyId,128,'propertyId'), old=await getDoc(env,'properties',id); if(!old) fail(404,'Annonce introuvable.','not-found');
       if(role==='agent' && !(old.agentId===uid && ['draft','pending','rejected'].includes(old.status))) fail(403,'Suppression non autorisée.','permission-denied');
-      await deleteDoc(env,'properties',id); await audit(env,user,'property_deleted',{targetId:id,summary:old.title||'Annonce supprimée'}); return {success:true};
+      await deleteDoc(env,'properties',id,old._updateTime); await audit(env,user,'property_deleted',{targetId:id,summary:old.title||'Annonce supprimée'}); return {success:true};
     }
     case 'setPropertyStatus': {
       assertAdmin(user); const id=str(data.propertyId,128,'propertyId'), status=data.status;
@@ -346,4 +351,4 @@ export async function onRequest(context) {
     });
   }
 }
-export const __test = { verifyJwt, verifyRequest, requireRole, assertAdmin, validateProperty, toFields, fromFields, ROUTES, metrics };
+export const __test = { verifyJwt, verifyRequest, requireRole, assertAdmin, validateProperty, toFields, fromFields, ROUTES, metrics, dispatch };
