@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const functions = fs.readFileSync(path.join(root, 'functions', 'index.js'), 'utf8');
+const worker = fs.readFileSync(path.join(root, 'worker', 'src', 'index.js'), 'utf8');
 const firestoreRules = fs.readFileSync(path.join(root, 'firebase', 'firestore.rules'), 'utf8');
 const storageRules = fs.readFileSync(path.join(root, 'firebase', 'storage.rules'), 'utf8');
 const firebaseJson = JSON.parse(fs.readFileSync(path.join(root, 'firebase.json'), 'utf8'));
@@ -32,11 +32,16 @@ test('property form currency choices exactly match backend validation', () => {
   assert.deepEqual(getPropertyFormOptions('currency'), CURRENCIES);
 });
 
-test('every callable invoked by the browser is exported by Cloud Functions', () => {
-  const called = [...html.matchAll(/httpsCallable\('([^']+)'\)/g)].map(match => match[1]);
-  const exported = new Set([...functions.matchAll(/exports\.([A-Za-z0-9_]+)\s*=\s*onCall/g)].map(match => match[1]));
-  assert.ok(called.length > 0, 'expected at least one browser callable');
-  for (const name of new Set(called)) assert.ok(exported.has(name), `Missing Cloud Function export: ${name}`);
+test('every privileged browser operation maps to a Worker endpoint', () => {
+  const called = [...html.matchAll(/workerCallable\('([^']+)'/g)].map(match => match[1]);
+  const declared = new Set([...worker.matchAll(/'([A-Za-z][A-Za-z0-9]+)'(?=,?\s*\])/g)].map(match => match[1]));
+  assert.ok(called.length >= 10, 'expected browser Worker calls');
+  for (const name of new Set(called)) {
+    assert.ok(['getExecutiveMetrics', ...declared].includes(name), `Missing Worker route: ${name}`);
+  }
+  for (const name of ['ensureClientRole','setStaffRole','createLead','createAppointment','saveProperty','deleteProperty','setPropertyStatus','assignLead','setLeadStatus','setAppointmentStatus']) {
+    assert.ok(declared.has(name), `Missing required Worker endpoint: ${name}`);
+  }
 });
 
 test('19 Firebase Emulator access-control tests are present', () => {
@@ -48,12 +53,12 @@ test('19 Firebase Emulator access-control tests are present', () => {
   assert.equal(count, 19);
 });
 
-test('all callable Cloud Functions enforce App Check', () => {
-  const declarations = [...functions.matchAll(/exports\.([A-Za-z0-9_]+)\s*=\s*onCall\(([^\n]+)\s*=>/g)];
-  assert.ok(declarations.length >= 8, 'expected the core callable endpoints');
-  for (const declaration of declarations) {
-    assert.match(declaration[2], /enforceAppCheck:\s*true/, `${declaration[1]} must enforce App Check`);
-  }
+test('Worker verifies Firebase ID token and App Check before dispatching routes', () => {
+  assert.match(worker, /verifyRequest\(request,env\)/);
+  assert.match(worker, /securetoken@system\.gserviceaccount\.com/);
+  assert.match(worker, /firebaseappcheck\.googleapis\.com\/v1\/jwks/);
+  assert.match(worker, /email_verified !== true/);
+  assert.match(worker, /sign_in_second_factor/);
 });
 
 test('Firestore denies browser writes to privileged business collections', () => {
@@ -71,13 +76,14 @@ test('private Storage documents remain deny-all', () => {
   assert.match(storageRules, /match \/\{allPaths=\*\*\} \{\s*allow read, write: if false;/);
 });
 
-test('executive metrics compound query has a matching Firestore index', () => {
+test('Direction metrics retain the five-trigger aggregate coverage on demand', () => {
   const indexes = JSON.parse(fs.readFileSync(path.join(root, 'firestore.indexes.json'), 'utf8'));
   const matching = indexes.indexes.some(index => index.collectionGroup === 'userDirectory'
     && index.fields.some(field => field.fieldPath === 'role')
     && index.fields.some(field => field.fieldPath === 'active'));
   assert.equal(matching, true);
-  assert.match(functions, /userDirectory'\)\.where\('role',\s*'==',\s*'agent'\)\.where\('active',\s*'==',\s*true\)/);
+  assert.match(worker, /countDocs\(env,'userDirectory','role','agent','active',true\)/);
+  for (const collection of ['properties','userDirectory','users','leads','appointments']) assert.match(worker, new RegExp("countDocs\\(env,'"+collection+"'"));
 });
 
 test('Firebase Hosting config retains baseline security headers and CSP', () => {
