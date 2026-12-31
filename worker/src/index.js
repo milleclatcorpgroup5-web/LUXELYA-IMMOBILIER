@@ -353,4 +353,4 @@ export async function onRequest(context) {
     });
   }
 }
-export const __test = { verifyJwt, verifyRequest, requireRole, assertAdmin, validateProperty, toFields, fromFields, ROUTES, metrics, dispatch, canGrantStaffRole, agentCanEditProperty, recordAssignedToAgent, canReadMetrics };
+export const __test = { verifyJwt, verifyRequest, requireRole, assertAdmin, validateProperty, toFields, fromFields, ROUTES, metrics, dispatch, canGrantStaffRole, agentCanEditProperty, recordAssignedToAgent, canReadMetrics, dailyLimit };
