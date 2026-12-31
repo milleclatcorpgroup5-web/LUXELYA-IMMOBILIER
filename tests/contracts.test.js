@@ -39,7 +39,6 @@ test('every callable invoked by the browser is exported by Cloud Functions', () 
   for (const name of new Set(called)) assert.ok(exported.has(name), `Missing Cloud Function export: ${name}`);
 });
 
-
 test('19 Firebase Emulator access-control tests are present', () => {
   const ruleTestFiles = ['firestore.rules.test.js', 'storage.rules.test.js'];
   const count = ruleTestFiles.reduce((sum, file) => {
@@ -59,12 +58,10 @@ test('all callable Cloud Functions enforce App Check', () => {
 
 test('Firestore denies browser writes to privileged business collections', () => {
   for (const collection of ['properties', 'leads', 'appointments', 'userDirectory', 'executiveMetrics', 'auditLogs']) {
-    const matcher = new RegExp(`match \/${collection}\\/\\{[^}]+\\}\\s*\\{[\\s\\S]*?\\n    \\}`, 'm');
+    const matcher = new RegExp(`match \\/${collection}\\/\\{[^}]+\\}\\s*\\{[\\s\\S]*?\\n    \\}`, 'm');
     const match = firestoreRules.match(matcher);
     assert.ok(match, `Missing Firestore rule for ${collection}`);
-    if (['properties', 'leads', 'appointments', 'userDirectory', 'executiveMetrics', 'auditLogs'].includes(collection)) {
-      assert.match(match[0], /allow create, update, delete: if false|allow write: if false|allow create, update, delete: if false/);
-    }
+    assert.match(match[0], /allow create, update, delete: if false|allow write: if false/);
   }
   assert.match(firestoreRules, /match \/\{document=\*\*\} \{\s*allow read, write: if false;/);
 });
@@ -73,7 +70,6 @@ test('private Storage documents remain deny-all', () => {
   assert.match(storageRules, /match \/privateDocuments\/\{allPaths=\*\*\} \{\s*allow read, write: if false;/);
   assert.match(storageRules, /match \/\{allPaths=\*\*\} \{\s*allow read, write: if false;/);
 });
-
 
 test('executive metrics compound query has a matching Firestore index', () => {
   const indexes = JSON.parse(fs.readFileSync(path.join(root, 'firestore.indexes.json'), 'utf8'));
@@ -84,22 +80,59 @@ test('executive metrics compound query has a matching Firestore index', () => {
   assert.match(functions, /userDirectory'\)\.where\('role',\s*'==',\s*'agent'\)\.where\('active',\s*'==',\s*true\)/);
 });
 
-test('Hosting config retains baseline security headers and CSP', () => {
+test('Firebase Hosting config retains baseline security headers and CSP', () => {
   const headers = firebaseJson.hosting.headers.flatMap(item => item.headers);
   const keys = new Set(headers.map(header => header.key));
   for (const key of ['Content-Security-Policy', 'X-Content-Type-Options', 'X-Frame-Options', 'Strict-Transport-Security', 'Referrer-Policy']) {
-    assert.ok(keys.has(key), `Missing Hosting header ${key}`);
+    assert.ok(keys.has(key), `Missing Firebase Hosting header ${key}`);
   }
   const csp = headers.find(header => header.key === 'Content-Security-Policy').value;
   assert.match(csp, /default-src 'self'/);
   assert.match(csp, /frame-ancestors 'none'/);
 });
 
+test('Cloudflare Pages publishes the same baseline security headers and CSP', () => {
+  const pagesHeaders = fs.readFileSync(path.join(root, '_headers'), 'utf8');
+  const keys = new Set([
+    'Cache-Control',
+    'Content-Security-Policy',
+    'X-Content-Type-Options',
+    'Referrer-Policy',
+    'Permissions-Policy',
+    'X-Frame-Options',
+    'Strict-Transport-Security'
+  ]);
+  for (const key of keys) {
+    assert.match(pagesHeaders, new RegExp(`^  ${key}:`, 'm'), `Missing Cloudflare Pages header ${key}`);
+  }
+  const pagesCspLine = pagesHeaders.split('\n').find(line => line.startsWith('  Content-Security-Policy:'));
+  const hostingCsp = firebaseJson.hosting.headers.flatMap(item => item.headers)
+    .find(header => header.key === 'Content-Security-Policy').value;
+  assert.equal(pagesCspLine.slice('  Content-Security-Policy:'.length).trim(), hostingCsp);
+  assert.match(pagesCspLine, /frame-ancestors 'none'/);
+});
+
+test('Cloudflare Pages build contract generates Firebase config for the production project', () => {
+  const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const generator = fs.readFileSync(path.join(root, 'scripts', 'generate-firebase-config.js'), 'utf8');
+  assert.equal(packageJson.scripts.build, 'node scripts/generate-firebase-config.js');
+  for (const name of [
+    'FIREBASE_API_KEY',
+    'FIREBASE_AUTH_DOMAIN',
+    'FIREBASE_PROJECT_ID',
+    'FIREBASE_STORAGE_BUCKET',
+    'FIREBASE_MESSAGING_SENDER_ID',
+    'FIREBASE_APP_ID',
+    'FIREBASE_APP_CHECK_SITE_KEY'
+  ]) assert.ok(generator.includes(`'${name}'`), `Build must require ${name}`);
+  assert.match(generator, /config\.projectId !== 'luxelya-immobilier'/);
+  assert.match(generator, /firebase-config\.js/);
+});
+
 test('public Firebase configuration contains no Admin SDK credential', () => {
   const config = fs.readFileSync(path.join(root, 'firebase-config.js'), 'utf8');
   assert.doesNotMatch(config, /private_key|client_email|serviceAccount|BEGIN PRIVATE KEY/i);
 });
-
 
 test('demo mode never persists passwords and cannot authenticate real users', () => {
   assert.match(html, /La connexion par mot de passe est désactivée en mode démonstration/);
