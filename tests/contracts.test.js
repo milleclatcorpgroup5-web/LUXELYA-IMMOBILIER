@@ -46,6 +46,14 @@ test('every privileged browser operation maps to a Worker endpoint', () => {
   }
 });
 
+test('direct workspace URLs are bound to Firebase role claims', () => {
+  assert.match(html, /WORKSPACE_PATHS=Object\.freeze\(\{client:'client',agent:'agent',admin:'admin',direction:'director'\}\)/);
+  assert.match(html, /window\.location\.pathname/);
+  assert.match(html, /requestedWorkspace&&currentUser\.role!==requestedWorkspace/);
+  assert.match(html, /Les autorisations sont vérifiées à partir du rôle Firebase/);
+  assert.match(html, /La démonstration Client ne donne aucun accès aux espaces professionnels/);
+});
+
 test('19 Firebase Emulator access-control tests are present', () => {
   const ruleTestFiles = ['firestore.rules.test.js', 'storage.rules.test.js'];
   const count = ruleTestFiles.reduce((sum, file) => {
