@@ -49,7 +49,7 @@ if (environment === 'production' && config.projectId !== productionProjectId) {
 if (environment === 'isolated-test') {
   const projectNumber = String(process.env.FIREBASE_PROJECT_NUMBER || '').trim();
   const validProjectId = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(config.projectId);
-  const validProjectNumber = /^\\d{6,20}$/.test(projectNumber);
+  const validProjectNumber = /^\d{6,20}$/.test(projectNumber);
   if (!validProjectId || !validProjectNumber || config.projectId === productionProjectId
       || projectNumber === productionProjectNumber
       || !config.appId.startsWith('1:' + projectNumber + ':')) {
