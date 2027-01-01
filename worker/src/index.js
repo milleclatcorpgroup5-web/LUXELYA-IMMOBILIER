@@ -9,7 +9,7 @@ function projectConfig(env) {
     fail(503, 'Environnement isolé non confirmé ; requête refusée.', 'failed-precondition');
   }
   if (!projectId || !projectNumber || projectId === PRODUCTION_PROJECT_ID || projectNumber === PRODUCTION_PROJECT_NUMBER ||
-      !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId) || !/^\\d{6,20}$/.test(projectNumber)) {
+      !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId) || !/^\d{6,20}$/.test(projectNumber)) {
     fail(503, 'Identifiants de projet de test invalides ou interdits.', 'failed-precondition');
   }
   if (!env.FIREBASE_APP_ID || !String(env.FIREBASE_APP_ID).startsWith('1:' + projectNumber + ':')) {
