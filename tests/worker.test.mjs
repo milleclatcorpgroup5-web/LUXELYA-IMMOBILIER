@@ -122,6 +122,11 @@ test('Firebase ID token and App Check JWT signatures, issuers and audiences are 
     const verified=await __test.verifyRequest(request,testEnv);
     assert.equal(verified.uid,'test-user');
     assert.equal(verified.role,'agent');
+    const inconsistentUidToken=await sign({...idClaims,user_id:'different-user'},idPair.privateKey,'id-test-key');
+    const inconsistentUidRequest=new Request('https://worker.example/api/test',{headers:{
+      authorization:'Bearer '+inconsistentUidToken,'x-firebase-appcheck':appToken
+    }});
+    await assert.rejects(__test.verifyRequest(inconsistentUidRequest,testEnv),e=>e.status===401);
     const badRequest=new Request('https://worker.example/api/test',{headers:{authorization:'Bearer '+idToken}});
     await assert.rejects(__test.verifyRequest(badRequest,testEnv),e=>e.status===401);
     const unverifiedToken=await sign({...idClaims,email_verified:false},idPair.privateKey,'id-test-key');
