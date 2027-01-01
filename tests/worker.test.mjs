@@ -12,6 +12,14 @@ test('Worker does not expose an unprotected role or metrics route', () => {
   assert.equal(__test.ROUTES.has('getExecutiveMetrics'), false);
 });
 
+test('Worker routes require an exact endpoint path', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../worker/src/index.js', import.meta.url), 'utf8');
+  assert.match(source, /routePath=url\.pathname\.replace\(\/\^\\\/api\\\/?\/,' '\)/);
+  assert.match(source, /ROUTES\.has\(routePath\)/);
+  assert.doesNotMatch(source, /split\('\/'\)\[0\]/);
+});
+
 test('registration bootstrap is the only route that may precede email verification', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../worker/src/index.js', import.meta.url), 'utf8');
