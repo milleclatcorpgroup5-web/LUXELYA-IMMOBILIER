@@ -31,9 +31,29 @@ Base : `audit/zero-cost-blaze-migration-20261231`
 - Test de concurrence simulant les préconditions Firestore `exists=false` / `updateTime` et les limites quotidiennes.
 - Tests de contrat vérifiant que chaque appel navigateur correspond à une route Worker et que les règles Firestore conservent les refus d'écriture.
 
+## Durcissement de l'isolation — 1er janvier 2027
+
+- Les identifiants Firebase ne sont plus utilisés comme constantes de routage dans le
+  Worker. ID Token issuer/audience, App Check issuer/audience, Firestore REST et
+  Identity Toolkit utilisent les variables de l'environnement.
+- Le Worker refuse les requêtes si `LUXELYA_ENVIRONMENT` n'est pas
+  `isolated-test`, si `ALLOW_PRODUCTION_WRITES` n'est pas `false`, si le projet
+  est absent/invalide, ou si son ID/numéro correspond à Production.
+- Si l'e-mail du Service Account est configuré, son domaine doit correspondre au
+  projet de test sélectionné.
+- `worker/wrangler.toml` contient uniquement des valeurs de remplacement non valides
+  pour un déploiement. Il n'y a donc pas d'identifiants de projet de test inventés.
+- Un test unitaire couvre les configurations absentes, Production, mauvais numéro,
+  autorisation Production activée et Service Account d'un autre projet.
+
+Cette protection réduit le risque de mauvais ciblage, mais n'est pas une preuve
+cryptographique que le projet est jetable. Avant d'ajouter des identifiants réels,
+il faut créer/choisir un projet Firebase distinct, vérifier son ID et son numéro
+dans la console Google, puis utiliser un compte de service limité à ce projet.
+
 ## Blocages avant toute utilisation
 
-1. Aucun Service Account ni secret n'a été créé ou fourni. Il faut valider dans un projet isolé un rôle IAM personnalisé limité à `firebaseauth.users.get/update` et aux permissions Firestore `datastore.entities.get/list/create/update/delete`. Ne pas attribuer `roles/identitytoolkit.admin`, `roles/datastore.user`, Owner ou Editor.
+1. Aucun projet Firebase isolé n'a encore été créé/confirmé ; aucun Service Account ni secret n'a été créé ou fourni. Il faut valider dans un projet isolé un rôle IAM personnalisé limité à `firebaseauth.users.get/update` et aux permissions Firestore `datastore.entities.get/list/create/update/delete`. Ne pas attribuer `roles/identitytoolkit.admin`, `roles/datastore.user`, Owner ou Editor.
 2. Le JWT App Check doit être comparé à un vrai jeton du Web App ID pour confirmer les claims `iss`, `aud` et `sub`.
 3. Les appels Identity Toolkit project-scoped et Firestore REST doivent passer des tests d'intégration avec le rôle IAM réel.
 4. Les agrégations Firestore doivent être comparées aux anciennes valeurs `executiveMetrics/current`, avec mesure des lectures et des quotas Spark.
@@ -44,4 +64,4 @@ Base : `audit/zero-cost-blaze-migration-20261231`
 
 ## État de déploiement et de facturation
 
-Aucun changement sur `main`, aucun déploiement Production, aucun changement de données Firebase, aucun secret ajouté, aucun changement de facturation et aucun service payant activé. Cloudflare Preview reste hors périmètre.
+Aucun changement sur `main`, aucun déploiement Worker/Production, aucun changement de données Firebase, aucun secret ajouté, aucun changement de facturation et aucun service payant activé. Cloudflare Preview reste hors périmètre.
