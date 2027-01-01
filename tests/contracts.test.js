@@ -128,7 +128,7 @@ test('Cloudflare Pages publishes the same baseline security headers and CSP', ()
   assert.match(pagesCspLine, /frame-ancestors 'none'/);
 });
 
-test('Cloudflare Pages build contract generates Firebase config for the production project', () => {
+test('Cloudflare Pages build validates Production and isolated-test Firebase projects', () => {
   const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const generator = fs.readFileSync(path.join(root, 'scripts', 'generate-firebase-config.js'), 'utf8');
   assert.equal(packageJson.scripts.build, 'node scripts/generate-firebase-config.js');
@@ -141,12 +141,14 @@ test('Cloudflare Pages build contract generates Firebase config for the producti
     'FIREBASE_APP_ID',
     'FIREBASE_APP_CHECK_SITE_KEY'
   ]) assert.ok(generator.includes(`'${name}'`), `Build must require ${name}`);
-  assert.match(generator, /config\.projectId !== 'luxelya-immobilier'/);
-  assert.match(generator, /firebase-config\.js/);
+  assert.match(generator, /environment === 'production' && config\\.projectId !== productionProjectId/);
+  assert.match(generator, /environment === 'isolated-test'/);
+  assert.match(generator, /projectNumber === productionProjectNumber/);
+  assert.match(generator, /config\\.appId\\.startsWith/);
+  assert.match(generator, /firebase-config\\.js/);
   assert.match(generator, /LUXELYA_API_BASE_URL/);
   assert.equal(firebaseJson.functions, undefined, 'Firebase CLI must not deploy the retired Functions backend');
 });
-
 test('public Firebase configuration contains no Admin SDK credential', () => {
   const config = fs.readFileSync(path.join(root, 'firebase-config.js'), 'utf8');
   assert.doesNotMatch(config, /private_key|client_email|serviceAccount|BEGIN PRIVATE KEY/i);
