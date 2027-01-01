@@ -177,7 +177,7 @@ test('concurrent daily-limit writes use compare-and-set and never exceed the cap
     }
     throw new Error('Unexpected mocked URL: '+url);
   };
-  const env = {LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'false',FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'123456789012',SERVICE_ACCOUNT_EMAIL:'worker-test@luxelya-isolated-test-2027.iam.gserviceaccount.com',SERVICE_ACCOUNT_PRIVATE_KEY:privateKey};
+  const env = {LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'false',FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'123456789012',FIREBASE_APP_ID:'1:123456789012:web:test-app',SERVICE_ACCOUNT_EMAIL:'worker-test@luxelya-isolated-test-2027.iam.gserviceaccount.com',SERVICE_ACCOUNT_PRIVATE_KEY:privateKey};
   try {
     const successes = await Promise.all([1,2,3].map(() => __test.dailyLimit(env,'concurrent-user','lead',5)));
     assert.equal(successes.length,3);
@@ -200,7 +200,7 @@ test('Worker fails closed unless an isolated non-Production Firebase project is 
   assert.throws(() => __test.projectConfig({}), /Environnement isolé/);
   assert.throws(() => __test.projectConfig({LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'false',FIREBASE_PROJECT_ID:'luxelya-immobilier',FIREBASE_PROJECT_NUMBER:'999999999999'}), /invalides ou interdits/);
   assert.throws(() => __test.projectConfig({LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'false',FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'365568731751'}), /invalides ou interdits/);
-  assert.throws(() => __test.projectConfig({LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'true',FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'123456789012'}), /Environnement isolé/);
+  assert.throws(() => __test.projectConfig({LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'true',FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'123456789012',FIREBASE_APP_ID:'1:123456789012:web:test-app'}), /Environnement isolé/);
   assert.throws(() => __test.projectConfig({LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'false',FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'123456789012',SERVICE_ACCOUNT_EMAIL:'wrong-project@other-project.iam.gserviceaccount.com'}), /ne correspond pas/);
   assert.deepEqual(__test.projectConfig({LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'false',FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'123456789012'}),{projectId:'luxelya-isolated-test-2027',projectNumber:'123456789012'});
 });
