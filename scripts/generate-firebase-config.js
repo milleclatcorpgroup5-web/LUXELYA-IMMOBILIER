@@ -35,9 +35,31 @@ if (!apiBaseUrl || /^(javascript:|data:)/i.test(apiBaseUrl)) {
   process.exit(1);
 }
 
-if (config.projectId !== 'luxelya-immobilier') {
-  console.error('[LUXELYA] Refusing to build with an unexpected Firebase project ID.');
+const environment = String(process.env.LUXELYA_ENVIRONMENT || 'production').trim();
+const productionProjectId = 'luxelya-immobilier';
+const productionProjectNumber = '365568731751';
+if (!['production', 'isolated-test'].includes(environment)) {
+  console.error('[LUXELYA] Refusing an unknown build environment.');
   process.exit(1);
+}
+if (environment === 'production' && config.projectId !== productionProjectId) {
+  console.error('[LUXELYA] Production builds must use the approved Production Firebase project.');
+  process.exit(1);
+}
+if (environment === 'isolated-test') {
+  const projectNumber = String(process.env.FIREBASE_PROJECT_NUMBER || '').trim();
+  const validProjectId = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(config.projectId);
+  const validProjectNumber = /^\\d{6,20}$/.test(projectNumber);
+  if (!validProjectId || !validProjectNumber || config.projectId === productionProjectId
+      || projectNumber === productionProjectNumber
+      || !config.appId.startsWith('1:' + projectNumber + ':')) {
+    console.error('[LUXELYA] Isolated-test build must use a separate Firebase project and matching Web App ID.');
+    process.exit(1);
+  }
+  if (!process.env.LUXELYA_API_BASE_URL || apiBaseUrl === '/api') {
+    console.error('[LUXELYA] Isolated-test build requires an explicit isolated Worker API URL.');
+    process.exit(1);
+  }
 }
 
 const output = [
