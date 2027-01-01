@@ -25,6 +25,26 @@ been reviewed. The runtime expects:
 - `SERVICE_ACCOUNT_PRIVATE_KEY` (PEM)
 - `FIREBASE_APP_ID` (the exact Firebase Web App ID)
 
+## Mandatory isolated-project guard
+
+The Worker now refuses every request unless all of these are true:
+- `LUXELYA_ENVIRONMENT=isolated-test`
+- `ALLOW_PRODUCTION_WRITES=false`
+- `FIREBASE_PROJECT_ID` and `FIREBASE_PROJECT_NUMBER` are present, valid and not the
+  Production project ID/number.
+- If a service-account email is configured, it must belong to the configured test project.
+
+The committed `wrangler.toml` contains deliberately invalid placeholders. It is not
+deployable against Firebase until a separate disposable Firebase project has been
+provisioned and its real project ID, number, Web App ID and service-account identity
+have been reviewed. Do not substitute Production identifiers. The code uses the
+configured project for Firebase ID-token issuer/audience, App Check issuer/audience,
+Firestore REST and Identity Toolkit URLs. A missing or mismatched configuration fails
+closed before request dispatch.
+
+No isolated Firebase project, service account, private key, Worker deployment or
+Production change has been created as part of this branch preparation.
+
 The service account must be dedicated to this Worker. It must not have Owner, Editor,
 Service Account Token Creator, `roles/identitytoolkit.admin`, `roles/datastore.user`, or
 project-wide Firebase Admin privileges. The API discovery document specifies the
@@ -68,5 +88,10 @@ access controls remain mandatory.
 From repository root:
 `node --check worker/src/index.js`
 `node --test tests/worker.test.mjs`
+
+The tests use generated local RSA keys and mocked JWKS/Google REST responses. They
+validate code contracts and project isolation guards; they do not prove Firebase IAM,
+real Auth/App Check tokens, Firestore REST behavior or production parity. Those require
+the dedicated isolated project and must be completed before deployment.
 
 No deployment command is part of this migration preparation.
