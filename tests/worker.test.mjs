@@ -71,6 +71,13 @@ test('Firestore REST field encoding round-trips supported primitive values', () 
 });
 
 
+test('Identity Toolkit email lookup is scoped to the configured Firebase project', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../worker/src/index.js', import.meta.url), 'utf8');
+  assert.match(source, /v1\/projects\/['"]\+projectConfig\(env\)\.projectId\+'\/accounts:lookup/);
+  assert.doesNotMatch(source, /identitytoolkit\.googleapis\.com\/v1\/accounts:lookup/);
+});
+
 test('Firebase ID token and App Check JWT signatures, issuers and audiences are verified', async () => {
   const originalFetch = globalThis.fetch;
   const now = Math.floor(Date.now()/1000);
@@ -100,16 +107,19 @@ test('Firebase ID token and App Check JWT signatures, issuers and audiences are 
   };
   try {
     const idClaims={iss:'https://securetoken.google.com/luxelya-isolated-test-2027',aud:'luxelya-isolated-test-2027',
-      sub:'test-user',iat:now,exp:now+3600,email_verified:true,role:'agent',
+      sub:'test-user',user_id:'test-user',iat:now,exp:now+3600,email_verified:true,role:'agent',
       firebase:{sign_in_second_factor:'totp'}};
     const appClaims={iss:'https://firebaseappcheck.googleapis.com/123456789012',
-      aud:['projects/123456789012'],sub:'1:365568731751:web:test-app',iat:now,exp:now+3600};
-    const idToken=await sign(idClaims,idPair.privateKey,'id-test-key');
+      aud:['projects/123456789012'],sub:'1:123456789012:web:test-app',iat:now,exp:now+3600};
+    const testEnv={LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'false',
+    FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'123456789012',
+    FIREBASE_APP_ID:'1:123456789012:web:test-app'};
+  const idToken=await sign(idClaims,idPair.privateKey,'id-test-key');
     const appToken=await sign(appClaims,appPair.privateKey,'app-test-key');
     const request=new Request('https://worker.example/api/test',{headers:{
       authorization:'Bearer '+idToken,'x-firebase-appcheck':appToken
     }});
-    const verified=await __test.verifyRequest(request,{LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'false',FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'123456789012',FIREBASE_APP_ID:'1:123456789012:web:test-app'});
+    const verified=await __test.verifyRequest(request,testEnv);
     assert.equal(verified.uid,'test-user');
     assert.equal(verified.role,'agent');
     const badRequest=new Request('https://worker.example/api/test',{headers:{authorization:'Bearer '+idToken}});
