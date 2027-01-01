@@ -99,17 +99,17 @@ test('Firebase ID token and App Check JWT signatures, issuers and audiences are 
     return Response.json({keys});
   };
   try {
-    const idClaims={iss:'https://securetoken.google.com/luxelya-immobilier',aud:'luxelya-immobilier',
+    const idClaims={iss:'https://securetoken.google.com/luxelya-isolated-test-2027',aud:'luxelya-isolated-test-2027',
       sub:'test-user',iat:now,exp:now+3600,email_verified:true,role:'agent',
       firebase:{sign_in_second_factor:'totp'}};
-    const appClaims={iss:'https://firebaseappcheck.googleapis.com/365568731751',
-      aud:['projects/365568731751'],sub:'1:365568731751:web:test-app',iat:now,exp:now+3600};
+    const appClaims={iss:'https://firebaseappcheck.googleapis.com/123456789012',
+      aud:['projects/123456789012'],sub:'1:365568731751:web:test-app',iat:now,exp:now+3600};
     const idToken=await sign(idClaims,idPair.privateKey,'id-test-key');
     const appToken=await sign(appClaims,appPair.privateKey,'app-test-key');
     const request=new Request('https://worker.example/api/test',{headers:{
       authorization:'Bearer '+idToken,'x-firebase-appcheck':appToken
     }});
-    const verified=await __test.verifyRequest(request,{FIREBASE_APP_ID:'1:365568731751:web:test-app'});
+    const verified=await __test.verifyRequest(request,{LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'false',FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'123456789012',FIREBASE_APP_ID:'1:123456789012:web:test-app'});
     assert.equal(verified.uid,'test-user');
     assert.equal(verified.role,'agent');
     const badRequest=new Request('https://worker.example/api/test',{headers:{authorization:'Bearer '+idToken}});
@@ -177,7 +177,7 @@ test('concurrent daily-limit writes use compare-and-set and never exceed the cap
     }
     throw new Error('Unexpected mocked URL: '+url);
   };
-  const env = {SERVICE_ACCOUNT_EMAIL:'worker-test@example.test',SERVICE_ACCOUNT_PRIVATE_KEY:privateKey};
+  const env = {LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'false',FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'123456789012',SERVICE_ACCOUNT_EMAIL:'worker-test@luxelya-isolated-test-2027.iam.gserviceaccount.com',SERVICE_ACCOUNT_PRIVATE_KEY:privateKey};
   try {
     const successes = await Promise.all([1,2,3].map(() => __test.dailyLimit(env,'concurrent-user','lead',5)));
     assert.equal(successes.length,3);
@@ -193,4 +193,14 @@ test('concurrent daily-limit writes use compare-and-set and never exceed the cap
 
 test('browser-facing Worker route list does not include Firestore direct-write helpers', () => {
   for (const name of ['writeDoc','deleteDoc','setClaims','dailyLimit','googleAccessToken']) assert.equal(__test.ROUTES.has(name),false);
+});
+
+
+test('Worker fails closed unless an isolated non-Production Firebase project is configured', () => {
+  assert.throws(() => __test.projectConfig({}), /Environnement isolé/);
+  assert.throws(() => __test.projectConfig({LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'false',FIREBASE_PROJECT_ID:'luxelya-immobilier',FIREBASE_PROJECT_NUMBER:'999999999999'}), /invalides ou interdits/);
+  assert.throws(() => __test.projectConfig({LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'false',FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'365568731751'}), /invalides ou interdits/);
+  assert.throws(() => __test.projectConfig({LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'true',FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'123456789012'}), /Environnement isolé/);
+  assert.throws(() => __test.projectConfig({LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'false',FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'123456789012',SERVICE_ACCOUNT_EMAIL:'wrong-project@other-project.iam.gserviceaccount.com'}), /ne correspond pas/);
+  assert.deepEqual(__test.projectConfig({LUXELYA_ENVIRONMENT:'isolated-test',ALLOW_PRODUCTION_WRITES:'false',FIREBASE_PROJECT_ID:'luxelya-isolated-test-2027',FIREBASE_PROJECT_NUMBER:'123456789012'}),{projectId:'luxelya-isolated-test-2027',projectNumber:'123456789012'});
 });
