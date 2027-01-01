@@ -255,7 +255,7 @@ async function dispatch(name, data, user, env) {
       if (data.targetUid) target = await authUser(env,String(data.targetUid));
       else if (data.targetEmail) {
         const email = str(data.targetEmail,254,'e-mail').toLowerCase();
-        const found = await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/projects/'+projectConfig(env).projectId+'/accounts:lookup',{method:'POST',body:JSON.stringify({email:[email]})});
+        const found = await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/projects/'+projectConfig(env).projectId+'/accounts:lookup',{method:'POST',body:JSON.stringify({targetProjectId:projectConfig(env).projectId,email:[email]})});
         target = found.users?.[0];
       } else fail(400,'UID ou e-mail cible requis.','invalid-argument');
       if (!target) fail(404,'Compte cible introuvable.','not-found');
