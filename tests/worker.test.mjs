@@ -123,18 +123,18 @@ test('Firebase ID token and App Check JWT signatures, issuers and audiences are 
     assert.equal(verified.uid,'test-user');
     assert.equal(verified.role,'agent');
     const badRequest=new Request('https://worker.example/api/test',{headers:{authorization:'Bearer '+idToken}});
-    await assert.rejects(__test.verifyRequest(badRequest,{FIREBASE_APP_ID:'1:365568731751:web:test-app'}),e=>e.status===401);
+    await assert.rejects(__test.verifyRequest(badRequest,testEnv),e=>e.status===401);
     const unverifiedToken=await sign({...idClaims,email_verified:false},idPair.privateKey,'id-test-key');
     const unverifiedRequest=new Request('https://worker.example/api/ensureClientRole',{headers:{
       authorization:'Bearer '+unverifiedToken,'x-firebase-appcheck':appToken
     }});
-    await assert.rejects(__test.verifyRequest(unverifiedRequest,{FIREBASE_APP_ID:'1:365568731751:web:test-app'}),e=>e.status===403);
-    assert.equal((await __test.verifyRequest(unverifiedRequest,{FIREBASE_APP_ID:'1:365568731751:web:test-app'},{allowUnverified:true})).uid,'test-user');
+    await assert.rejects(__test.verifyRequest(unverifiedRequest,testEnv),e=>e.status===403);
+    assert.equal((await __test.verifyRequest(unverifiedRequest,testEnv,{allowUnverified:true})).uid,'test-user');
     const tokenParts=idToken.split('.'); tokenParts[2]=(tokenParts[2][0]==='A'?'B':'A')+tokenParts[2].slice(1); const tampered=tokenParts.join('.');
     const tamperedRequest=new Request('https://worker.example/api/test',{headers:{
       authorization:'Bearer '+tampered,'x-firebase-appcheck':appToken
     }});
-    await assert.rejects(__test.verifyRequest(tamperedRequest,{FIREBASE_APP_ID:'1:365568731751:web:test-app'}),e=>e.status===401);
+    await assert.rejects(__test.verifyRequest(tamperedRequest,testEnv),e=>e.status===401);
   } finally {
     globalThis.fetch=originalFetch;
   }
