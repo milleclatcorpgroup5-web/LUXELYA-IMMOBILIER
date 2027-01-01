@@ -141,11 +141,11 @@ test('Cloudflare Pages build validates Production and isolated-test Firebase pro
     'FIREBASE_APP_ID',
     'FIREBASE_APP_CHECK_SITE_KEY'
   ]) assert.ok(generator.includes(`'${name}'`), `Build must require ${name}`);
-  assert.match(generator, /environment === 'production' && config\\.projectId !== productionProjectId/);
+  assert.match(generator, /environment === 'production' && config\.projectId !== productionProjectId/);
   assert.match(generator, /environment === 'isolated-test'/);
   assert.match(generator, /projectNumber === productionProjectNumber/);
-  assert.match(generator, /config\\.appId\\.startsWith/);
-  assert.match(generator, /firebase-config\\.js/);
+  assert.match(generator, /config\.appId\\.startsWith/);
+  assert.match(generator, /firebase-config\.js/);
   assert.match(generator, /LUXELYA_API_BASE_URL/);
   assert.equal(firebaseJson.functions, undefined, 'Firebase CLI must not deploy the retired Functions backend');
 });
