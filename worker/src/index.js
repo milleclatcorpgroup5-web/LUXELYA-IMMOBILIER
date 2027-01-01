@@ -359,15 +359,15 @@ async function handleRequest(request, env) {
   const origin=request.headers.get('origin');
   if (origin && origin !== (env.ALLOWED_ORIGIN||'https://luxelya-immobilier.pages.dev')) return json({error:{code:'permission-denied',message:'Origine non autorisée.'}},403);
   try {
-    const url=new URL(request.url), name=url.pathname.replace(/^\/api\/?/,'').split('/')[0];
-    if (request.method==='GET' && name==='metrics') {
+    const url=new URL(request.url), routePath=url.pathname.replace(/^\/api\/?/,'').replace(/\/+$/,'');
+    if (request.method==='GET' && routePath==='metrics') {
       const user=await verifyRequest(request,env); return json({data:await dispatch('getExecutiveMetrics',{},user,env)},200,{'access-control-allow-origin':env.ALLOWED_ORIGIN||'https://luxelya-immobilier.pages.dev','vary':'Origin'});
     }
-    if (request.method!=='POST' || !ROUTES.has(name)) fail(404,'Route inconnue.','not-found');
-    const user=await verifyRequest(request,env,{allowUnverified:name==='ensureClientRole'});
+    if (request.method!=='POST' || !ROUTES.has(routePath)) fail(404,'Route inconnue.','not-found');
+    const user=await verifyRequest(request,env,{allowUnverified:routePath==='ensureClientRole'});
     const body=await request.json().catch(()=>null);
     if (!body || typeof body!=='object' || Array.isArray(body)) fail(400,'Corps JSON invalide.','invalid-argument');
-    return json({data:await dispatch(name,body.data||{},user,env)},200,{'access-control-allow-origin':env.ALLOWED_ORIGIN||'https://luxelya-immobilier.pages.dev','vary':'Origin'});
+    return json({data:await dispatch(routePath,body.data||{},user,env)},200,{'access-control-allow-origin':env.ALLOWED_ORIGIN||'https://luxelya-immobilier.pages.dev','vary':'Origin'});
   } catch(e) {
     const status=e instanceof HttpError?e.status:500;
     return json({error:{code:e.code||'internal',message:status===500?'Erreur interne du serveur.':e.message}},status,{
