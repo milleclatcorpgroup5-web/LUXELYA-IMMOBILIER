@@ -1,7 +1,22 @@
 'use strict';
 
-const PROJECT_ID = 'luxelya-immobilier';
-const PROJECT_NUMBER = '365568731751';
+const PRODUCTION_PROJECT_ID = 'luxelya-immobilier';
+const PRODUCTION_PROJECT_NUMBER = '365568731751';
+function projectConfig(env) {
+  const projectId = String(env?.FIREBASE_PROJECT_ID || '').trim();
+  const projectNumber = String(env?.FIREBASE_PROJECT_NUMBER || '').trim();
+  if (env?.LUXELYA_ENVIRONMENT !== 'isolated-test' || env?.ALLOW_PRODUCTION_WRITES !== 'false') {
+    fail(503, 'Environnement isolé non confirmé ; requête refusée.', 'failed-precondition');
+  }
+  if (!projectId || !projectNumber || projectId === PRODUCTION_PROJECT_ID || projectNumber === PRODUCTION_PROJECT_NUMBER ||
+      !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId) || !/^\\d{6,20}$/.test(projectNumber)) {
+    fail(503, 'Identifiants de projet de test invalides ou interdits.', 'failed-precondition');
+  }
+  if (env.SERVICE_ACCOUNT_EMAIL && !env.SERVICE_ACCOUNT_EMAIL.endsWith('@' + projectId + '.iam.gserviceaccount.com')) {
+    fail(503, 'Le Service Account ne correspond pas au projet de test.', 'failed-precondition');
+  }
+  return { projectId, projectNumber };
+}
 const REGION = 'northamerica-northeast1';
 const ROLES = ['client', 'agent', 'admin', 'director'];
 const LEAD_STATES = ['new', 'progress', 'closed'];
@@ -55,12 +70,12 @@ async function verifyRequest(request, env, options = {}) {
   const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
   const user = await verifyJwt(idToken,
     'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com',
-    { iss: 'https://securetoken.google.com/' + PROJECT_ID, aud: PROJECT_ID });
+    { iss: 'https://securetoken.google.com/' + projectConfig(env).projectId, aud: projectConfig(env).projectId });
   if (!options.allowUnverified && user.email_verified !== true) fail(403, 'Adresse e-mail non vérifiée.', 'failed-precondition');
   const appToken = request.headers.get('x-firebase-appcheck') || '';
   const app = await verifyJwt(appToken, 'https://firebaseappcheck.googleapis.com/v1/jwks', {
-    iss: 'https://firebaseappcheck.googleapis.com/' + PROJECT_NUMBER,
-    aud: 'projects/' + PROJECT_NUMBER,
+    iss: 'https://firebaseappcheck.googleapis.com/' + projectConfig(env).projectNumber,
+    aud: 'projects/' + projectConfig(env).projectNumber,
     appId: env.FIREBASE_APP_ID || undefined
   });
   if (!app.sub || (env.FIREBASE_APP_ID && app.sub !== env.FIREBASE_APP_ID)) fail(403, 'Application App Check non autorisée.', 'permission-denied');
@@ -99,7 +114,7 @@ function validateProperty(raw) {
     baths: number(raw.baths ?? 0,100,'salles de bain'), image: image || 'https://images.unsplash.com/photo-1564013799919-ab600027ffc6',
     description: str(raw.description,6000,'description') };
 }
-function fsBase() { return 'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents'; }
+function fsBase(env) { return 'https://firestore.googleapis.com/v1/projects/' + projectConfig(env).projectId + '/databases/(default)/documents'; }
 function toFields(value) {
   const out = {};
   for (const [k,v] of Object.entries(value)) {
@@ -149,24 +164,24 @@ async function googleFetch(env, path, options = {}) {
   return body;
 }
 async function getDoc(env, collection, id) {
-  try { const d = await googleFetch(env, fsBase()+'/'+collection+'/'+encodeURIComponent(id)); return { id, ...fromFields(d.fields), _name:d.name, _updateTime:d.updateTime }; }
+  try { const d = await googleFetch(env, fsBase(env)+'/'+collection+'/'+encodeURIComponent(id)); return { id, ...fromFields(d.fields), _name:d.name, _updateTime:d.updateTime }; }
   catch (e) { if (e.status === 404) return null; throw e; }
 }
 async function writeDoc(env, collection, id, value, mode = 'update', expectedUpdateTime = null) {
-  const name = fsBase()+'/'+collection+'/'+encodeURIComponent(id);
+  const name = fsBase(env)+'/'+collection+'/'+encodeURIComponent(id);
   const write = { update:{ name, fields:toFields(value) } };
   if (mode === 'create') write.currentDocument = { exists:false };
   if (mode === 'update') write.currentDocument = expectedUpdateTime ? { updateTime:expectedUpdateTime } : { exists:true };
   if (mode === 'update' || mode === 'upsert') write.updateMask = { fieldPaths:Object.keys(value) };
-  return googleFetch(env, fsBase()+':commit', { method:'POST', body:JSON.stringify({ writes:[write] }) });
+  return googleFetch(env, fsBase(env)+':commit', { method:'POST', body:JSON.stringify({ writes:[write] }) });
 }
 async function deleteDoc(env, collection, id, expectedUpdateTime = null) {
   const currentDocument=expectedUpdateTime?{updateTime:expectedUpdateTime}:{exists:true};
-  return googleFetch(env, fsBase()+':commit', { method:'POST', body:JSON.stringify({ writes:[{ delete:fsBase()+'/'+collection+'/'+encodeURIComponent(id), currentDocument }] }) });
+  return googleFetch(env, fsBase(env)+':commit', { method:'POST', body:JSON.stringify({ writes:[{ delete:fsBase(env)+'/'+collection+'/'+encodeURIComponent(id), currentDocument }] }) });
 }
 async function queryDocs(env, collection, field, op, value, limit = 1000) {
   const query = { from:[{collectionId:collection}], limit, ...(field ? { where:{fieldFilter:{field:{fieldPath:field},op, value: typeof value === 'number' ? {integerValue:String(value)} : {stringValue:String(value)}}} } : {}) };
-  const rows = await googleFetch(env, fsBase()+':runQuery', { method:'POST', body:JSON.stringify({ structuredQuery:query }) });
+  const rows = await googleFetch(env, fsBase(env)+':runQuery', { method:'POST', body:JSON.stringify({ structuredQuery:query }) });
   return rows.map(r => r.document).filter(Boolean).map(d => ({ id:d.name.split('/').pop(), ...fromFields(d.fields) }));
 }
 async function countDocs(env, collection, field, value, secondField, secondValue) {
@@ -174,7 +189,7 @@ async function countDocs(env, collection, field, value, secondField, secondValue
   if (field) filters.push({fieldFilter:{field:{fieldPath:field},op:'EQUAL',value:typeof value==='boolean'?{booleanValue:value}:{stringValue:value}}});
   if (secondField) filters.push({fieldFilter:{field:{fieldPath:secondField},op:'EQUAL',value:typeof secondValue==='boolean'?{booleanValue:secondValue}:{stringValue:secondValue}}});
   const structuredQuery = { from:[{collectionId:collection}], ...(filters.length===1?{where:filters[0]}:filters.length>1?{where:{compositeFilter:{op:'AND',filters}}}:{}) };
-  const result = await googleFetch(env, fsBase()+':runAggregationQuery', { method:'POST', body:JSON.stringify({ structuredAggregationQuery:{ structuredQuery, aggregations:[{alias:'count',count:{}}] } }) });
+  const result = await googleFetch(env, fsBase(env)+':runAggregationQuery', { method:'POST', body:JSON.stringify({ structuredAggregationQuery:{ structuredQuery, aggregations:[{alias:'count',count:{}}] } }) });
   const first=Array.isArray(result)?result[0]:result;
   return Number(first?.result?.aggregateFields?.count?.integerValue || 0);
 }
@@ -184,7 +199,7 @@ async function audit(env, user, action, details = {}) {
     targetId:details.targetId||null, summary:details.summary||'', createdAt:new Date().toISOString() },'create');
 }
 async function dailyLimit(env, uid, kind, limit) {
-  const ref = fsBase()+'/rateLimits/'+encodeURIComponent(uid);
+  const ref = fsBase(env)+'/rateLimits/'+encodeURIComponent(uid);
   for (let attempt=0; attempt<5; attempt++) {
     let doc=null; try { doc=await googleFetch(env,ref); } catch(e) { if(e.status!==404) throw e; }
     const current = doc ? fromFields(doc.fields) : {};
@@ -193,18 +208,18 @@ async function dailyLimit(env, uid, kind, limit) {
     if (count >= limit) fail(429,'Limite quotidienne atteinte.','resource-exhausted');
     const value = { ...(current.day===day?current:{}), day, [key]:count+1, updatedAt:new Date().toISOString(), expireAt:new Date(Date.now()+259200000).toISOString() };
     try {
-      const response = await googleFetch(env,fsBase()+':commit',{method:'POST',body:JSON.stringify({writes:[{update:{name:ref,fields:toFields(value)},currentDocument:doc?.updateTime?{updateTime:doc.updateTime}:{exists:false}}]})});
+      const response = await googleFetch(env,fsBase(env)+':commit',{method:'POST',body:JSON.stringify({writes:[{update:{name:ref,fields:toFields(value)},currentDocument:doc?.updateTime?{updateTime:doc.updateTime}:{exists:false}}]})});
       return response;
     } catch (e) { if (e.status !== 409 && e.status !== 412) throw e; }
   }
   fail(503,'Conflit de limite quotidienne : réessayez.','aborted');
 }
 async function authUser(env, uid) {
-  const result = await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts:lookup',{method:'POST',body:JSON.stringify({targetProjectId:PROJECT_ID,localId:[uid]})});
+  const result = await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/projects/'+projectConfig(env).projectId+'/accounts:lookup',{method:'POST',body:JSON.stringify({targetProjectId:projectConfig(env).projectId,localId:[uid]})});
   const user = result.users?.[0]; if (!user) fail(404,'Utilisateur introuvable.','not-found'); return user;
 }
 async function setClaims(env, target, claims) {
-  await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts:update',{method:'POST',body:JSON.stringify({targetProjectId:PROJECT_ID,localId:target.localId,customAttributes:JSON.stringify(claims)})});
+  await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/projects/'+projectConfig(env).projectId+'/accounts:update',{method:'POST',body:JSON.stringify({targetProjectId:projectConfig(env).projectId,localId:target.localId,customAttributes:JSON.stringify(claims)})});
 }
 async function metrics(env) {
   const [properties,publishedProperties,pendingProperties,internalAgents,registeredClients,leadCount,appointmentCount] = await Promise.all([
@@ -354,4 +369,4 @@ async function handleRequest(request, env) {
   }
 }
 export default { fetch: handleRequest };
-export const __test = { verifyJwt, verifyRequest, requireRole, assertAdmin, validateProperty, toFields, fromFields, ROUTES, metrics, dispatch, canGrantStaffRole, agentCanEditProperty, recordAssignedToAgent, canReadMetrics, dailyLimit };
+export const __test = { projectConfig, verifyJwt, verifyRequest, requireRole, assertAdmin, validateProperty, toFields, fromFields, ROUTES, metrics, dispatch, canGrantStaffRole, agentCanEditProperty, recordAssignedToAgent, canReadMetrics, dailyLimit };
