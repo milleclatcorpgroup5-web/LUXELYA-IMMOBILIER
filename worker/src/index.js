@@ -71,9 +71,13 @@ async function verifyJwt(token, jwksUrl, expected) {
 async function verifyRequest(request, env, options = {}) {
   const authHeader = request.headers.get('authorization') || '';
   const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-  const user = await verifyJwt(idToken,
+  const decodedUser = await verifyJwt(idToken,
     'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com',
     { iss: 'https://securetoken.google.com/' + projectConfig(env).projectId, aud: projectConfig(env).projectId });
+  // Firebase ID tokens carry the UID in "sub" (and normally "user_id");
+  // the Admin SDK's synthetic "uid" property is not a raw JWT claim.
+  if (decodedUser.user_id && decodedUser.user_id !== decodedUser.sub) fail(401, 'Identité du compte incohérente.', 'unauthenticated');
+  const user = { ...decodedUser, uid: decodedUser.sub };
   if (!options.allowUnverified && user.email_verified !== true) fail(403, 'Adresse e-mail non vérifiée.', 'failed-precondition');
   const appToken = request.headers.get('x-firebase-appcheck') || '';
   const app = await verifyJwt(appToken, 'https://firebaseappcheck.googleapis.com/v1/jwks', {
@@ -251,7 +255,7 @@ async function dispatch(name, data, user, env) {
       if (data.targetUid) target = await authUser(env,String(data.targetUid));
       else if (data.targetEmail) {
         const email = str(data.targetEmail,254,'e-mail').toLowerCase();
-        const found = await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/accounts:lookup',{method:'POST',body:JSON.stringify({email:[email]})});
+        const found = await googleFetch(env,'https://identitytoolkit.googleapis.com/v1/projects/'+projectConfig(env).projectId+'/accounts:lookup',{method:'POST',body:JSON.stringify({email:[email]})});
         target = found.users?.[0];
       } else fail(400,'UID ou e-mail cible requis.','invalid-argument');
       if (!target) fail(404,'Compte cible introuvable.','not-found');
