@@ -73,3 +73,6 @@ Aucun changement sur `main`, aucun déploiement Worker/Production, aucun changem
 - Les fixtures JWT du test unitaire emploient le même numéro de projet et le même Web App ID de test. Les cas de rejet passent désormais avec une configuration isolée valide afin de tester la signature/App Check plutôt que de tomber d'abord sur le garde-fou de projet.
 - Un cas couvre le rejet d'un désaccord entre `sub` et `user_id`.
 - Ces modifications ont été inspectées statiquement. Elles ne constituent pas l'exécution de `npm test` ni un test contre Firebase réel.
+
+- Les routes HTTP sont maintenant comparées exactement (`/api/<endpoint>` ou `/api/metrics`) ; un chemin suffixe ne peut plus être interprété comme un endpoint valide.
+- L'URL publique du Worker reste inconnue : le Worker n'a pas été déployé et aucun compte Cloudflare/Workers API n'est connecté à cette session. Le déploiement et la liaison réelle de `LUXELYA_API_BASE_URL` restent donc bloqués par l'accès Cloudflare et par la création du projet Firebase isolé.
