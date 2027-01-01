@@ -32,6 +32,7 @@ The Worker now refuses every request unless all of these are true:
 - `ALLOW_PRODUCTION_WRITES=false`
 - `FIREBASE_PROJECT_ID` and `FIREBASE_PROJECT_NUMBER` are present, valid and not the
   Production project ID/number.
+- `FIREBASE_APP_ID` is present and its project-number prefix matches the isolated project.
 - If a service-account email is configured, it must belong to the configured test project.
 
 The committed `wrangler.toml` contains deliberately invalid placeholders. It is not
