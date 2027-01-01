@@ -12,6 +12,9 @@ function projectConfig(env) {
       !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId) || !/^\\d{6,20}$/.test(projectNumber)) {
     fail(503, 'Identifiants de projet de test invalides ou interdits.', 'failed-precondition');
   }
+  if (!env.FIREBASE_APP_ID || !String(env.FIREBASE_APP_ID).startsWith('1:' + projectNumber + ':')) {
+    fail(503, 'Firebase Web App ID absent ou hors du projet de test.', 'failed-precondition');
+  }
   if (env.SERVICE_ACCOUNT_EMAIL && !env.SERVICE_ACCOUNT_EMAIL.endsWith('@' + projectId + '.iam.gserviceaccount.com')) {
     fail(503, 'Le Service Account ne correspond pas au projet de test.', 'failed-precondition');
   }
