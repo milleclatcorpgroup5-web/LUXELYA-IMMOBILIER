@@ -65,3 +65,11 @@ dans la console Google, puis utiliser un compte de service limité à ce projet.
 ## État de déploiement et de facturation
 
 Aucun changement sur `main`, aucun déploiement Worker/Production, aucun changement de données Firebase, aucun secret ajouté, aucun changement de facturation et aucun service payant activé. Cloudflare Preview reste hors périmètre.
+
+## Correctifs de validation avant connexion — 1er janvier 2027
+
+- Le Worker normalise explicitement l'UID Firebase depuis le claim JWT `sub`, avec contrôle de cohérence du claim `user_id`. Le champ `uid` est une propriété synthétique du Firebase Admin SDK et ne doit pas être supposé présent dans le JWT brut.
+- Les deux recherches Identity Toolkit par UID et par e-mail utilisent maintenant le chemin projet-scopé `/v1/projects/{projectId}/accounts:lookup`, avec le projet configuré dans le Worker.
+- Les fixtures JWT du test unitaire emploient le même numéro de projet et le même Web App ID de test. Les cas de rejet passent désormais avec une configuration isolée valide afin de tester la signature/App Check plutôt que de tomber d'abord sur le garde-fou de projet.
+- Un cas couvre le rejet d'un désaccord entre `sub` et `user_id`.
+- Ces modifications ont été inspectées statiquement. Elles ne constituent pas l'exécution de `npm test` ni un test contre Firebase réel.
