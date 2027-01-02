@@ -24,7 +24,7 @@ test('Worker routes require an exact endpoint path', async () => {
 test('registration bootstrap is the only route that may precede email verification', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../worker/src/index.js', import.meta.url), 'utf8');
-  assert.match(source, /allowUnverified:name==='ensureClientRole'/);
+  assert.match(source, /allowUnverified:routePath==='ensureClientRole'/);
   assert.match(source, /if \(!options\.allowUnverified && user\.email_verified !== true\)/);
 });
 
