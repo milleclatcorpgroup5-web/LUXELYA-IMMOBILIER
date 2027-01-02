@@ -1,0 +1,19 @@
+name = "luxelya-immobilier-api-isolated-test"
+main = "src/index.js"
+compatibility_date = "2026-12-31"
+workers_dev = true
+
+# Intentionally non-runnable placeholders. Replace ONLY with a dedicated,
+# disposable Firebase test project. Production identifiers are rejected in code.
+[vars]
+LUXELYA_ENVIRONMENT = "isolated-test"
+ALLOW_PRODUCTION_WRITES = "false"
+FIREBASE_PROJECT_ID = "REPLACE_WITH_ISOLATED_TEST_PROJECT_ID"
+FIREBASE_PROJECT_NUMBER = "REPLACE_WITH_ISOLATED_TEST_PROJECT_NUMBER"
+ALLOWED_ORIGIN = "http://localhost:4173"
+
+# Configure only after the isolated project exists and IAM has been reviewed.
+# Store these as encrypted Worker secrets, never as vars:
+# SERVICE_ACCOUNT_EMAIL
+# SERVICE_ACCOUNT_PRIVATE_KEY
+# FIREBASE_APP_ID
