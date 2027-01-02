@@ -1,0 +1,46 @@
+name: LUXELYA CI — Node.js tests
+
+on:
+  push:
+    branches:
+      - main
+      - "ci/**"
+      - "migration/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luxelya-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node-tests:
+    name: Node.js contract, domain and Worker tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Check Worker syntax
+        run: node --check worker/src/index.js
+
+      - name: Run complete Node.js test suite
+        run: npm test
+
+      - name: Run Worker tests explicitly
+        run: node --test tests/worker.test.mjs
